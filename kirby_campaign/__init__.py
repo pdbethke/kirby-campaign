@@ -12,6 +12,12 @@ reverse would make resolving an attack depend on knowing what a campaign
 is, dragging rosters, narrative prose and eventually tenancy behind every
 roll. ``tests/test_independence.py`` is what keeps that true.
 """
+from kirby_campaign.knowledge import (
+    CampaignNotes,
+    CharacterKnowledge,
+    KnowledgeSource,
+    knowledge_of,
+)
 from kirby_campaign.team import (
     TEAM_TYPES,
     Team,
@@ -29,6 +35,9 @@ from kirby_campaign.tiers import (
 )
 
 __all__ = [
+    "CampaignNotes",
+    "CharacterKnowledge",
+    "KnowledgeSource",
     "TEAM_OVERRIDES",
     "TEAM_STATE",
     "TEAM_TYPES",
@@ -37,6 +46,7 @@ __all__ = [
     "assign_sides",
     "effective",
     "effective_team",
+    "knowledge_of",
     "side_of_team",
     "sides_from_teams",
     "teams_of",
