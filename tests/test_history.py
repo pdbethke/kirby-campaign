@@ -244,7 +244,6 @@ def test_a_person_the_world_no_longer_holds_is_a_drop_not_an_error(state):
                               b=EntityRef(kind="organisation", id="the-coil")),)},
      "relation 'r-grudge' already exists"),
     ({"world_id": "w-2"}, "world 'w-2'"),
-    ({"actors": ("p-ghost",)}, "actor 'p-ghost'"),
 ])
 def test_bad_data_raises_by_name(state, over, match):
     with pytest.raises(ValueError, match=match):
@@ -412,25 +411,11 @@ def test_set_head_names_the_new_boss(state):
     assert (org.id, org.head_id, org.heir_id) == ("brenner-family", "p-vic", "p-b1")
 
 
-@pytest.mark.parametrize("effects", [
-    (hit_effect(), Death(person_id="p-vic")),
-    (hit_effect(others=("p-b1",)), Death(person_id="p-b1")),
-    (RankChange(person_id="p-b1", organisation_id="brenner-family", rank="lieutenant",
-                membership_id="m-1"), Leave(person_id="p-b1", organisation_id="brenner-family")),
-    (Death(person_id="p-b1"), RankChange(person_id="p-b1", organisation_id="brenner-family",
-                                         rank="lieutenant", membership_id="m-1")),
-])
-def test_the_same_person_twice_in_one_event_is_bad_data(state, effects):
-    e = scheduled("se-1", D, 0, effects=effects)
-    with pytest.raises(ValueError, match="p-(vic|b1)"):
-        _changes(e, state)
-
-
 def test_the_boss_cannot_leave_without_a_successor(state):
     e = scheduled("se-1", D, 0, effects=(Leave(person_id="p-sal",
                                                organisation_id="brenner-family"),))
     with pytest.raises(ValueError, match="head of 'brenner-family'"):
-        _changes(e, state)
+        _verdict(e, state)
 
 
 def test_a_boss_may_step_down_when_a_successor_is_named(state):
@@ -476,3 +461,94 @@ def test_only_a_waiting_event_can_be_settled_at_the_table(status):
         played_as_history(e)
     with pytest.raises(ValueError, match="waiting"):
         changed_at_table(e)
+
+
+# ── final-review fixes ─────────────────────────────────────────────────────
+
+def test_a_funeral_checking_the_death_waits_while_the_staged_shooting_waits(state):
+    shot = _shot(at_table="c-1", status="waiting_on_session")
+    funeral = replace(_funeral(), conditions=(
+        cond("happened", scheduled_event_id="se-shot"), cond("dead", person_id="p-vic")))
+    v = _verdict(funeral, state, (shot, funeral))
+    assert (v.outcome, v.reasons) == ("waiting_on_session", ("waits on se-shot",))
+
+
+def test_a_dead_boss_no_longer_heads_the_family(records):
+    records["people"] = tuple(replace(p, died=D) if p.id == "p-sal" else p
+                              for p in records["people"])
+    records["memberships"] = tuple(replace(m, ended=D) if m.person_id == "p-sal" else m
+                                   for m in records["memberships"])
+    e = scheduled("se-1", D, 0, conditions=(
+        cond("heads", person_id="p-sal", organisation_id="brenner-family"),))
+    assert _verdict(e, WorldState(**records)).reasons == ("p-sal is dead",)
+
+
+def test_a_record_started_after_the_event_drops_it(records):
+    # the world moved past a staged event: Vic was promoted after the shooting's date
+    records["memberships"] = tuple(
+        replace(m, started=WorldDate(year=122, month=7, day=3))
+        if m.person_id == "p-vic" else m for m in records["memberships"])
+    v = _verdict(scheduled("se-1", D, 0, effects=(hit_effect(),)), WorldState(**records))
+    assert v.outcome == "dropped"
+    assert v.reasons == (
+        "p-vic's membership of brenner-family started after 0122-07-01",)
+
+
+@pytest.mark.parametrize(("effects", "match"), [
+    ((hit_effect(), Death(person_id="p-vic")), "p-vic"),
+    ((RankChange(person_id="p-b1", organisation_id="brenner-family", rank="lieutenant",
+                 membership_id="m-1"), Leave(person_id="p-b1", organisation_id="brenner-family")),
+     "p-b1"),
+    ((Death(person_id="p-b1"), RankChange(person_id="p-b1", organisation_id="brenner-family",
+                                          rank="lieutenant", membership_id="m-1")), "p-b1"),
+    ((SetHead(organisation_id="brenner-family", head_id="p-vic", heir_id=None),
+      SetHead(organisation_id="brenner-family", head_id="p-b1", heir_id=None)), "brenner-family"),
+    ((Leave(person_id="p-vic", organisation_id="brenner-family"),
+      SetHead(organisation_id="brenner-family", head_id="p-vic", heir_id=None)), "p-vic"),
+    ((hit_effect(), SetHead(organisation_id="brenner-family", head_id="p-vic", heir_id=None)),
+     "p-vic"),
+    ((hit_effect(target="p-sal"), hit_effect(target="p-b1", attackers=("p-sal",), grudge="r-2")),
+     "p-sal"),
+    ((NewRelation(relation_id="r-x", kind="alliance", a=EntityRef(kind="person", id="p-t1"),
+                  b=EntityRef(kind="person", id="p-t2")),
+      NewRelation(relation_id="r-x", kind="debt", a=EntityRef(kind="person", id="p-t1"),
+                  b=EntityRef(kind="person", id="p-t2"))), "r-x"),
+])
+def test_an_event_contradicting_itself_is_refused_when_built(effects, match):
+    with pytest.raises(ValueError, match=match):
+        scheduled("se-1", D, 0, effects=effects)
+
+
+@pytest.mark.parametrize(("effect", "match"), [
+    (hit_effect(survivors=("p-b1",), grudge="r-grudge"), "r-grudge"),
+    (Join(person_id="p-mayor", organisation_id="brenner-family", rank="soldier",
+          membership_id="m-brenner-family-p-sal"), "m-brenner-family-p-sal"),
+    (TakeOffice(person_id="p-sal", office_id="mayor", tenure_id="t-mayor", how="elected"),
+     "t-mayor"),
+])
+def test_a_new_record_reusing_an_id_in_the_world_is_bad_data(state, effect, match):
+    with pytest.raises(ValueError, match=match):
+        _verdict(scheduled("se-1", D, 0, effects=(effect,)), state)
+
+
+def test_a_scheduled_event_reusing_a_timeline_event_id_is_bad_data(state):
+    with pytest.raises(ValueError, match="e-pier"):
+        _verdict(scheduled("e-pier", D, 0), state)
+
+
+def test_two_scheduled_events_with_one_id_are_refused():
+    with pytest.raises(ValueError, match="se-a"):
+        due((scheduled("se-a", D, 0), scheduled("se-a", D, 1)), through=D)
+
+
+def test_an_actor_the_world_no_longer_holds_drops_the_event(state):
+    v = _verdict(scheduled("se-1", D, 0, actors=("p-ghost",)), state)
+    assert (v.outcome, v.reasons) == ("dropped", ("p-ghost is not in the world",))
+
+
+def test_the_boss_needs_a_successor_named_when_his_rank_moves(state):
+    e = scheduled("se-1", D, 0, effects=(RankChange(
+        person_id="p-sal", organisation_id="brenner-family", rank="lieutenant",
+        membership_id="m-1"),))
+    with pytest.raises(ValueError, match="needs a set head"):
+        _verdict(e, state)

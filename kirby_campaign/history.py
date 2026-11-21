@@ -200,6 +200,72 @@ _EFFECT_TYPES = (Hit, Death, Join, Leave, RankChange, TakeOffice, LeaveOffice, N
                  EndRelation, SetHead)
 
 
+def _casualties(x: Hit) -> tuple[str, ...]:
+    return ((x.target_id,) if x.target_killed else ()) + x.other_casualties
+
+
+def _dying(effects: tuple[Effect, ...]) -> tuple[str, ...]:
+    """Everyone the event kills, in order (a hit's casualties, then deaths)."""
+    found: list[str] = []
+    for x in effects:
+        if isinstance(x, Hit):
+            found.extend(_casualties(x))
+        elif isinstance(x, Death):
+            found.append(x.person_id)
+    return tuple(found)
+
+
+def _check_one_event(owner: str, effects: tuple[Effect, ...]) -> None:
+    """An event changes each thing once, and never contradicts itself."""
+    def once(seen: set, key, what: str) -> None:
+        if key in seen:
+            raise ValueError(f"{owner}: {key[0]!r} is the subject of more than one {what}; "
+                             "one event changes each thing once")
+        seen.add(key)
+
+    dying: set = set()
+    for who in _dying(effects):
+        once(dying, (who,), "death")
+    in_org: set = set()
+    in_office: set = set()
+    heads: set = set()
+    new_ids: set = set()
+    for x in effects:
+        if isinstance(x, (Join, Leave, RankChange)):
+            once(in_org, (x.person_id, x.organisation_id), "membership change")
+        elif isinstance(x, (TakeOffice, LeaveOffice)):
+            once(in_office, (x.person_id, x.office_id), "change of office")
+        elif isinstance(x, SetHead):
+            once(heads, (x.organisation_id,), "set head")
+        for field in ("membership_id", "tenure_id", "relation_id", "grudge_relation_id"):
+            if isinstance(x, EndRelation):
+                break
+            new = getattr(x, field, None)
+            if new is not None:
+                once(new_ids, (new,), "new record id")
+    for (who, place) in in_org | in_office:
+        if (who,) in dying:
+            raise ValueError(f"{owner}: {who!r} dies and also changes {place!r} in the same "
+                             "event")
+    for x in effects:
+        if isinstance(x, Hit):
+            for who in x.attackers:
+                if (who,) in dying:
+                    raise ValueError(f"{owner}: {who!r} is killed in this event and also "
+                                     "carries out a hit in it")
+        if isinstance(x, SetHead):
+            for who in (x.head_id, x.heir_id):
+                if who is None:
+                    continue
+                if (who,) in dying:
+                    raise ValueError(f"{owner}: {who!r} is named to lead {x.organisation_id!r} "
+                                     "but dies in the same event")
+                if any(isinstance(y, Leave) and (y.person_id, y.organisation_id) == (
+                        who, x.organisation_id) for y in effects):
+                    raise ValueError(f"{owner}: {who!r} is named to lead {x.organisation_id!r} "
+                                     "but leaves it in the same event")
+
+
 @dataclass(frozen=True, kw_only=True)
 class ScheduledEvent:
     id: str
@@ -240,6 +306,7 @@ class ScheduledEvent:
         for effect in self.effects:
             if not isinstance(effect, _EFFECT_TYPES):
                 raise TypeError(f"{owner}: {effect!r} is not an effect")
+        _check_one_event(owner, self.effects)
 
 
 # ── due and judge ──────────────────────────────────────────────────────────
@@ -267,7 +334,11 @@ def due(schedule: tuple[ScheduledEvent, ...], *,
     """The unsettled events dated on or before ``through``, in the order they
     must be judged: by date, then ordinal."""
     seen: dict[tuple[WorldDate, int], str] = {}
+    ids: set[str] = set()
     for e in schedule:
+        if e.id in ids:
+            raise ValueError(f"scheduled event id {e.id!r} is used twice in the schedule")
+        ids.add(e.id)
         key = (e.date, e.ordinal)
         if key in seen:
             raise ValueError(
@@ -287,6 +358,7 @@ class _Judge:
         self.event, self.state, self.schedule = event, state, schedule
         self.reasons: list[str] = []
         self.waits: list[str] = []
+        self.dependency_dropped = False
 
     # ── lookups that raise on bad data ──
     def org(self, org_id: str):
@@ -361,8 +433,11 @@ class _Judge:
                 self.fail(f"{who} is not {c.rank} of {c.organisation_id}")
         elif c.kind == "heads":
             org = self.org(c.organisation_id)
-            if self.present(who) and org.head_id != who:
-                self.fail(f"{who} is not head of {c.organisation_id}")
+            if self.present(who):
+                if self.state.person(who).died is not None:
+                    self.fail(f"{who} is dead")
+                elif org.head_id != who:
+                    self.fail(f"{who} is not head of {c.organisation_id}")
         elif c.kind == "holds_office":
             self.office(c.office_id)
             if self.present(who) and not self.holds(who, c.office_id):
@@ -380,6 +455,7 @@ class _Judge:
                              "dated after it")
         if other.status == "dropped":
             self.fail(f"{ref} did not happen")
+            self.dependency_dropped = True
         elif other.status in _OPEN:
             self.waits.append(f"waits on {ref}")
 
@@ -437,6 +513,69 @@ class _Judge:
                     self.member(who, x.organisation_id)
             self.org(x.organisation_id)
 
+    def new_ids_unused(self) -> None:
+        e, st = self.event, self.state
+        taken = {
+            "membership": {m.id for m in st.memberships},
+            "tenure": {t.id for t in st.tenures},
+            "relation": {r.id for r in st.relations},
+        }
+        if any(ev.id == e.id for ev in st.events):
+            raise ValueError(f"scheduled event {e.id!r} reuses the id of an event already "
+                             "on the world's timeline")
+        for x in e.effects:
+            for field, kind in (("membership_id", "membership"), ("tenure_id", "tenure"),
+                                ("grudge_relation_id", "relation")):
+                new = getattr(x, field, None)
+                if new is not None and new in taken[kind]:
+                    raise ValueError(f"scheduled event {e.id!r}: new {kind} id {new!r} is "
+                                     "already used in the world")
+
+    def successors_named(self) -> None:
+        """A living head who leaves or changes rank needs a successor named in
+        the same event. A dead head does not: history often names one later."""
+        e = self.event
+        named = {x.organisation_id for x in e.effects if isinstance(x, SetHead)}
+        for x in e.effects:
+            if isinstance(x, (Leave, RankChange)) and x.organisation_id not in named:
+                org = self.org(x.organisation_id)
+                if org.head_id == x.person_id:
+                    raise ValueError(
+                        f"scheduled event {e.id!r}: {x.person_id!r} is head of "
+                        f"{x.organisation_id!r}; moving or removing them needs a set head "
+                        f"for {x.organisation_id!r} in the same event")
+
+    def nothing_closes_before_it_started(self) -> None:
+        """An event the table plays late may land on a world that moved past its
+        date. Ending a record before it began would rewrite later history."""
+        e, st, when = self.event, self.state, self.event.date
+
+        def late(started, what: str) -> None:
+            if started is not None and started > when:
+                self.fail(f"{what} started after {when}")
+
+        for who in _dying(e.effects):
+            if not st.has_person(who):
+                continue
+            for m in st.memberships_of(who):
+                late(m.started, f"{who}'s membership of {m.organisation_id}")
+            for t in st.tenures:
+                if t.person_id == who and t.is_open:
+                    late(t.started, f"{who}'s tenure of {t.office_id}")
+        for x in e.effects:
+            if isinstance(x, (Leave, RankChange)) and st.has_person(x.person_id):
+                for m in st.memberships_of(x.person_id):
+                    if m.organisation_id == x.organisation_id:
+                        late(m.started, f"{x.person_id}'s membership of {m.organisation_id}")
+            elif isinstance(x, LeaveOffice):
+                for t in st.tenures:
+                    if (t.person_id, t.office_id) == (x.person_id, x.office_id) and t.is_open:
+                        late(t.started, f"{x.person_id}'s tenure of {t.office_id}")
+            elif isinstance(x, EndRelation):
+                r = self.relation(x.relation_id)
+                if r is not None:
+                    late(r.since, f"relation {r.id}")
+
     def _joins(self, who: str, org_id: str) -> bool:
         return any(isinstance(x, Join) and (x.person_id, x.organisation_id) == (who, org_id)
                    for x in self.event.effects)
@@ -446,10 +585,9 @@ class _Judge:
         if e.world_id != self.state.world_id:
             raise ValueError(f"scheduled event {e.id!r} belongs to world {e.world_id!r}, "
                              f"not {self.state.world_id!r}")
+        self.new_ids_unused()
         for actor in e.actors:
-            if not self.state.has_person(actor):
-                raise ValueError(f"scheduled event {e.id!r}: actor {actor!r} is not in "
-                                 "the world")
+            self.present(actor)
         for g in e.groups:
             if g.kind == "organisation":
                 self.org(g.id)
@@ -457,6 +595,14 @@ class _Judge:
             self.condition(c)
         for x in e.effects:
             self.effect(x)
+        self.successors_named()
+        self.nothing_closes_before_it_started()
+        # A dependency still waiting holds the event even when the world it
+        # checks has not caught up yet (the funeral checks a death the staged
+        # shooting has not made); a dependency that was dropped drops it.
+        if self.waits and not self.dependency_dropped:
+            return HistoryVerdict(event_id=e.id, outcome="waiting_on_session",
+                                  reasons=tuple(self.waits), campaign_id=None)
         if self.reasons:
             return HistoryVerdict(event_id=e.id, outcome="dropped",
                                   reasons=tuple(self.reasons), campaign_id=None)
@@ -498,13 +644,6 @@ class HistoryChanges:
     event: WorldEvent
 
 
-def _once(event_id: str, seen: set, key: tuple, what: str) -> None:
-    if key in seen:
-        raise ValueError(f"scheduled event {event_id!r}: {key[0]!r} is the subject of more "
-                         f"than one {what}; one event changes each thing once")
-    seen.add(key)
-
-
 def changes_of(event: ScheduledEvent, *, state: WorldState,
                schedule: tuple[ScheduledEvent, ...]) -> HistoryChanges:
     """The changes ``event`` makes, judged against the world before it. Raises
@@ -523,9 +662,6 @@ def changes_of(event: ScheduledEvent, *, state: WorldState,
     opened_r: list[Relation] = []
     ended_r: list[Relation] = []
     heads: list[Organisation] = []
-    dead: set = set()
-    in_org: set = set()
-    in_office: set = set()
 
     def open_membership(who: str, org_id: str) -> Membership:
         return next(m for m in state.memberships_of(who) if m.organisation_id == org_id)
@@ -534,8 +670,6 @@ def changes_of(event: ScheduledEvent, *, state: WorldState,
         if isinstance(x, Hit):
             killed = (x.target_id,) if x.target_killed else ()
             casualties = killed + x.other_casualties
-            for who in casualties:
-                _once(eid, dead, (who,), "death")
             defenders = tuple(dict.fromkeys(
                 (x.target_id, *(w for w in x.other_casualties if w not in x.attackers),
                  *x.survivors_who_saw)))
@@ -550,10 +684,8 @@ def changes_of(event: ScheduledEvent, *, state: WorldState,
             if out.grudge is not None:
                 grudges.append(out.grudge)
         elif isinstance(x, Death):
-            _once(eid, dead, (x.person_id,), "death")
             deaths.append(x.person_id)
         elif isinstance(x, (Join, Leave, RankChange)):
-            _once(eid, in_org, (x.person_id, x.organisation_id), "membership change")
             if not isinstance(x, Join):
                 closed_m.append(replace(open_membership(x.person_id, x.organisation_id),
                                         ended=when))
@@ -563,7 +695,6 @@ def changes_of(event: ScheduledEvent, *, state: WorldState,
                     organisation_id=x.organisation_id, person_id=x.person_id, rank=x.rank,
                     started=when, ended=None, source_ref=None, source_status=None))
         elif isinstance(x, (TakeOffice, LeaveOffice)):
-            _once(eid, in_office, (x.person_id, x.office_id), "change of office")
             if isinstance(x, LeaveOffice):
                 closed_t.extend(replace(t, ended=when) for t in state.tenures
                                 if (t.person_id, t.office_id) == (x.person_id, x.office_id)
@@ -584,23 +715,10 @@ def changes_of(event: ScheduledEvent, *, state: WorldState,
             heads.append(replace(state.organisation(x.organisation_id), head_id=x.head_id,
                                  heir_id=x.heir_id))
 
-    for who in dead:
-        for org_id in {o for (p, o) in in_org if p == who[0]}:
-            raise ValueError(f"scheduled event {eid!r}: {who[0]!r} dies and changes "
-                             f"membership of {org_id!r} in the same event")
-        for office_id in {o for (p, o) in in_office if p == who[0]}:
-            raise ValueError(f"scheduled event {eid!r}: {who[0]!r} dies and changes "
-                             f"office {office_id!r} in the same event")
     for who in deaths:
         closed_m.extend(replace(m, ended=when) for m in state.memberships_of(who))
         closed_t.extend(replace(t, ended=when) for t in state.tenures
                         if t.person_id == who and t.is_open)
-    named = {h.id for h in heads}
-    for m in closed_m:
-        org = state.organisation(m.organisation_id)
-        if org.head_id == m.person_id and m.person_id not in deaths and org.id not in named:
-            raise ValueError(f"scheduled event {eid!r}: {m.person_id!r} is head of {org.id!r} "
-                             "and leaves it; the same event must name a successor (set head)")
 
     world_event = WorldEvent(
         id=eid, world_id=event.world_id, date=when, kind=event.kind, actors=event.actors,

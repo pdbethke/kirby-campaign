@@ -55,7 +55,10 @@ A recorded timeline that runs until the players touch it. Design: kirby
 - `due(schedule, *, through)`, `judge(event, *, state, schedule)` →
   `HistoryVerdict` (`happens`, `dropped` with every reason, or
   `waiting_on_session`); effects bring their own conditions (a hit needs its
-  target and shooters alive), so a drifted world drops an event, never crashes.
+  target and shooters alive), so a world the players have changed drops an
+  event with reasons; only bad data (an unknown rank, a reused id, an event
+  that contradicts itself) raises. An event waiting on a staged one waits with
+  it, even if its other conditions are not yet met.
 - `changes_of(event, *, state, schedule)` → `HistoryChanges`: a death closes
   the dead person's memberships and tenures; a historical hit's deaths and
   grudge come from the shared hit core.

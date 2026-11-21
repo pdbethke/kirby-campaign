@@ -3,9 +3,9 @@ players touch it.
 
 Harbour City's recorded history says the Talleys shoot Vic Brenner on 1 May
 and the Old Quarter buries him the same day. The GM stages the shooting at
-the table, because the players will be in the bakery. The funeral waits on
-it; the old boss's stroke in September does not. After the session the GM
-records that it went as history, and the waiting events happen.
+the table, because the players will be in the bakery, and the funeral waits
+on it. After the session the GM records that it went as history; the waiting
+events happen, and the year runs on to the old boss's stroke in September.
 
 Every name is invented.
 """
@@ -122,9 +122,9 @@ def replace_state(state, **fields):
     return WorldState(**({n: getattr(state, n) for n in names} | fields))
 
 
-def tick(state, schedule, label):
+def tick(state, schedule, label, *, through):
     print(label)
-    for e in due(schedule, through=WorldDate(year=122, month=12, day=31)):
+    for e in due(schedule, through=through):
         v = judge(e, state=state, schedule=schedule)
         if v.outcome == "happens":
             state = apply(state, changes_of(e, state=state, schedule=schedule))
@@ -134,9 +134,12 @@ def tick(state, schedule, label):
     return state, schedule
 
 
-state, schedule = tick(state, schedule, "Before the session:")
+# The clock reaches the session's date (1 May) and stops for the table.
+state, schedule = tick(state, schedule, "Up to the session:",
+                       through=WorldDate(year=122, month=5, day=1))
 schedule = tuple(played_as_history(e) if e.id == "shooting" else e for e in schedule)
-state, schedule = tick(state, schedule, "After the session, which played it as history:")
+state, schedule = tick(state, schedule, "After the session, which played it as history:",
+                       through=WorldDate(year=122, month=12, day=31))
 print("Boss of the Brenners:", state.organisation("brenners").head_id)
 for e in state.events:
     print(f"  {e.date} {e.truth}")
