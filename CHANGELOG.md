@@ -43,6 +43,31 @@ Records for a campaign world that several campaigns can share. Design: kirby
 - `WorldDate` (years may precede year 1).
 - Depends on kirby-world 0.2.2 (`SourceRef`); `kirby_fms` is forbidden here.
 
+### Added: scheduled history
+A recorded timeline that runs until the players touch it. Design: kirby
+`docs/superpowers/specs/2026-11-21-scheduled-history-design.md`.
+
+- `ScheduledEvent` (date, same-day `ordinal`, conditions, effects, the truth
+  and street accounts, citations, `origin` historical or gm, `at_table`,
+  status), `Condition` (`CONDITION_KINDS`), and one record per effect kind:
+  `Hit`, `Death`, `Join`, `Leave`, `RankChange`, `TakeOffice`, `LeaveOffice`,
+  `NewRelation`, `EndRelation`, `SetHead`.
+- `due(schedule, *, through)`, `judge(event, *, state, schedule)` →
+  `HistoryVerdict` (`happens`, `dropped` with every reason, or
+  `waiting_on_session`); effects bring their own conditions (a hit needs its
+  target and shooters alive), so a drifted world drops an event, never crashes.
+- `changes_of(event, *, state, schedule)` → `HistoryChanges`: a death closes
+  the dead person's memberships and tenures; a historical hit's deaths and
+  grudge come from the shared hit core.
+- `settle`, `played_as_history`, `changed_at_table`: the GM stages an event at
+  the table and records how the session went.
+- `hit_outcome` / `HitOutcome`: the checks, deaths and grudge rule of
+  `consequences_of_hit`, split out with no chain step; `consequences_of_hit` is
+  unchanged.
+- The `history` cause kind (names its scheduled event), the `history` hit how,
+  and the `informant` relation kind.
+- `WorldState` accepts a dead head or heir until a successor is named.
+
 ## 0.2.0 — 2026-11-15
 
 ### Added — GM rulings

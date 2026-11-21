@@ -77,6 +77,20 @@ checked by `validate_step` against the world and the GM's `UnderworldLimits`; a
 hit's squad is picked by `select_hit_squad`, and its result becomes deaths, an
 event and a grudge through `consequences_of_hit`. Run `examples/a_city_of_rival_families.py`.
 
+## Scheduled history
+
+A world can follow a recorded timeline (a real one, or one the GM wrote) until
+the players touch it. A `ScheduledEvent` holds a date, the `Condition`s it
+depends on, its effects (`Hit`, `Death`, `Join`, `Leave`, `RankChange`,
+`TakeOffice`, `LeaveOffice`, `NewRelation`, `EndRelation`, `SetHead`) and its
+citations. `due` lists what has come round; `judge` says whether each event
+**happens** exactly as recorded, is **dropped** (with every reason) because the
+world has moved on, or **waits** for a session (the GM staged it at the table,
+or it depends on an event that is waiting). `changes_of` returns what a
+happening event changes, for the caller to apply; the package applies nothing.
+Run `examples/a_year_of_history.py`. Design: kirby
+`docs/superpowers/specs/2026-11-21-scheduled-history-design.md`.
+
 ## A note on content
 
 The **shape** here is publishable. The **teams** are not.
