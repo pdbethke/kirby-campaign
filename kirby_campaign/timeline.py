@@ -17,10 +17,11 @@ from kirby_campaign.organisation import EntityRef
 from kirby_campaign.world_date import WorldDate
 
 #: What made an event happen: the world's source simulated it, an underworld
-#: chain did it, a session's players did it, or the GM declared it.
-CAUSE_KINDS = ("source", "chain", "session", "gm")
-#: Causes that must name what caused them (a chain id, a session id).
-_CAUSES_WITH_REF = ("chain", "session")
+#: chain did it, a session's players did it, the GM declared it, or the
+#: recorded history it was scheduled from played out.
+CAUSE_KINDS = ("source", "chain", "session", "gm", "history")
+#: Causes that must name what caused them (a chain, a session, a scheduled event).
+_CAUSES_WITH_REF = ("chain", "session", "history")
 
 PUBLIC = 0
 TRUTH = 1

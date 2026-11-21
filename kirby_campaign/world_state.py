@@ -123,7 +123,10 @@ class WorldState:
                 who = getattr(o, role)
                 if who is not None:
                     self._must_exist("person", who, f"organisation {o.id!r}", role)
-                    if (who, o.id) not in open_in:
+                    # A dead head stays named until a successor is: history
+                    # often names the new boss days after the old one died.
+                    dead = self._index["person"][who].died is not None
+                    if (who, o.id) not in open_in and not dead:
                         raise ValueError(
                             f"organisation {o.id!r}: {role} {who!r} is not a current member"
                         )

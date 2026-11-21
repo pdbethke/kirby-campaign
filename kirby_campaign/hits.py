@@ -20,7 +20,8 @@ from kirby_campaign.world_state import WorldState
 
 #: The highest failure chance the fallback gives (spec §6.7a).
 FAILURE_CAP = 0.95
-HIT_HOWS = ("fight", "odds")
+#: ``history``: the result was recorded, not resolved (a scheduled historical hit).
+HIT_HOWS = ("fight", "odds", "history")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -137,17 +138,21 @@ def failure_chance(step: ChainStep, *, state: WorldState, limits: UnderworldLimi
     return min(FAILURE_CAP, base * 2 * defender / (attacker + defender))
 
 
+def _check_attackers(squad: Squad) -> None:
+    if not squad.attackers:
+        raise ValueError(
+            f"{squad.attacker_org_id!r} has nobody to send against {squad.target_id!r}; "
+            "the hit cannot happen"
+        )
+
+
 def _check_squad(step: ChainStep, squad: Squad) -> None:
     if (step.target.id, step.actor_org_id) != (squad.target_id, squad.attacker_org_id):
         raise ValueError(
             f"step {step.id!r} is {step.actor_org_id!r} hitting {step.target.id!r}, but the "
             f"squad is {squad.attacker_org_id!r} hitting {squad.target_id!r}"
         )
-    if not squad.attackers:
-        raise ValueError(
-            f"{squad.attacker_org_id!r} has nobody to send against {squad.target_id!r}; "
-            "the hit cannot happen"
-        )
+    _check_attackers(squad)
 
 
 def resolve_hit_by_odds(step: ChainStep, squad: Squad, *, state: WorldState,
@@ -181,13 +186,20 @@ def _name(state: WorldState, person_id: str, language: str) -> str:
     return state.person(person_id).name(language) if state.has_person(person_id) else person_id
 
 
-def consequences_of_hit(step: ChainStep, squad: Squad, result: HitResult, *, state: WorldState,
-                        chain_id: str, date: WorldDate, event_id: str, relation_id: str,
-                        language: str) -> Consequences:
-    """Turn a hit's result into deaths, an event and a grudge. Ids, the date and
-    the language people are named in are the caller's: this package mints no
-    ids, keeps no calendar and has no default language."""
-    _check_squad(step, squad)
+@dataclass(frozen=True, kw_only=True)
+class HitOutcome:
+    #: Everyone who died, on either side.
+    deaths: tuple[str, ...]
+    #: The target's side now knows who came for them; None when nobody on that
+    #: side lived to tell it, the target had no side, or it was a purge.
+    grudge: Relation | None
+
+
+def hit_outcome(squad: Squad, result: HitResult, *, state: WorldState, date: WorldDate,
+                cause_event_id: str, relation_id: str) -> HitOutcome:
+    """The deaths and the grudge that follow from a hit, however it was resolved
+    and whatever caused it. Refuses a result that contradicts its squad."""
+    _check_attackers(squad)
     target = squad.target_id
     present = set(squad.attackers) | set(squad.defenders)
     for who in result.casualties:
@@ -206,6 +218,31 @@ def consequences_of_hit(step: ChainStep, squad: Squad, result: HitResult, *, sta
             f"target_killed is {result.target_killed} but the target {target!r} is "
             f"{'' if target in result.casualties else 'not '}among the casualties"
         )
+    grudge = None
+    purge = squad.defender_org_id == squad.attacker_org_id
+    if squad.defender_org_id is not None and not purge and any(
+        state.rank_of(who, squad.defender_org_id) is not None for who in result.survivors_who_saw
+    ):
+        grudge = Relation(
+            id=relation_id, world_id=state.world_id, kind="grudge",
+            a=EntityRef(kind="organisation", id=squad.defender_org_id),
+            b=EntityRef(kind="organisation", id=squad.attacker_org_id),
+            since=date, until=None, cause_event_id=cause_event_id, source_ref=None,
+            source_status=None,
+        )
+    return HitOutcome(deaths=tuple(result.casualties), grudge=grudge)
+
+
+def consequences_of_hit(step: ChainStep, squad: Squad, result: HitResult, *, state: WorldState,
+                        chain_id: str, date: WorldDate, event_id: str, relation_id: str,
+                        language: str) -> Consequences:
+    """Turn a hit's result into deaths, an event and a grudge. Ids, the date and
+    the language people are named in are the caller's: this package mints no
+    ids, keeps no calendar and has no default language."""
+    _check_squad(step, squad)
+    outcome = hit_outcome(squad, result, state=state, date=date, cause_event_id=event_id,
+                          relation_id=relation_id)
+    target = squad.target_id
     attacker = state.organisation(squad.attacker_org_id)
     target_name = _name(state, target, language)
     others = [_name(state, who, language) for who in result.casualties if who != target]
@@ -231,15 +268,4 @@ def consequences_of_hit(step: ChainStep, squad: Squad, result: HitResult, *, sta
         places=(), groups=groups, truth=truth, public_account=street,
         cause=Cause(kind="chain", ref=chain_id), source_ref=None,
     )
-    grudge = None
-    purge = squad.defender_org_id == attacker.id
-    if squad.defender_org_id is not None and not purge and any(
-        state.rank_of(who, squad.defender_org_id) is not None for who in result.survivors_who_saw
-    ):
-        grudge = Relation(
-            id=relation_id, world_id=state.world_id, kind="grudge",
-            a=EntityRef(kind="organisation", id=squad.defender_org_id),
-            b=EntityRef(kind="organisation", id=attacker.id),
-            since=date, until=None, cause_event_id=event_id, source_ref=None, source_status=None,
-        )
-    return Consequences(deaths=tuple(result.casualties), event=event, grudge=grudge)
+    return Consequences(deaths=outcome.deaths, event=event, grudge=outcome.grudge)

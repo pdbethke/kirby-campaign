@@ -111,3 +111,24 @@ def test_every_record_kind_is_matched_by_its_source_ref(records, collection):
         records[collection] = (tagged, twin, *rest)
     with pytest.raises(ValueError, match="fms:w-1"):
         WorldState(**records)
+
+
+def _end(records, who, *, die):
+    from dataclasses import replace
+    day = WorldDate(year=122, month=7, day=1)
+    if die:
+        records["people"] = tuple(replace(p, died=day) if p.id == who else p
+                                  for p in records["people"])
+    records["memberships"] = tuple(replace(m, ended=day) if m.person_id == who else m
+                                   for m in records["memberships"])
+    return records
+
+
+def test_a_dead_boss_may_still_be_named_head(records):
+    state = WorldState(**_end(records, "p-sal", die=True))
+    assert state.organisation("brenner-family").head_id == "p-sal"
+
+
+def test_a_living_non_member_is_still_refused_as_head(records):
+    with pytest.raises(ValueError, match="head_id 'p-sal' is not a current member"):
+        WorldState(**_end(records, "p-sal", die=False))

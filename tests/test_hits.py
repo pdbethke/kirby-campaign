@@ -295,3 +295,42 @@ def test_the_step_must_match_its_squad(records):
         consequences_of_hit(hit("p-rook"), squad, result(), state=state, chain_id="ch-1",
                             date=DAY, event_id="e-hit", relation_id="r-new",
                             language="English")
+
+
+# ── the hit core, shared with scheduled history ────────────────────────────
+
+def _core_squad(**over):
+    from kirby_campaign import Squad
+    fields = {"attackers": ("p-t1",), "defenders": ("p-vic", "p-b1"), "target_id": "p-vic",
+              "attacker_org_id": "talley-outfit", "defender_org_id": "brenner-family"}
+    fields.update(over)
+    return Squad(**fields)
+
+
+def test_hit_outcome_gives_deaths_and_the_grudge_without_a_step(records):
+    from kirby_campaign import hit_outcome
+    state = WorldState(**records)
+    res = HitResult(target_killed=True, casualties=("p-vic",), survivors_who_saw=("p-b1",),
+                    leaked=False, how="history")
+    out = hit_outcome(_core_squad(), res, state=state, date=DAY, cause_event_id="se-1",
+                      relation_id="r-new")
+    assert out.deaths == ("p-vic",)
+    assert (out.grudge.a.id, out.grudge.b.id, out.grudge.cause_event_id, out.grudge.id) == (
+        "brenner-family", "talley-outfit", "se-1", "r-new")
+
+
+@pytest.mark.parametrize(("squad", "res", "match"), [
+    ({"attackers": ()}, {}, "nobody to send"),
+    ({}, {"casualties": ("p-mayor",)}, "p-mayor"),
+    ({}, {"casualties": ("p-b1", "p-b1"), "survivors_who_saw": ()}, "listed twice"),
+    ({}, {"casualties": ("p-b1",), "survivors_who_saw": ("p-b1",)}, "both die and survive"),
+    ({}, {"target_killed": True, "casualties": ()}, "target_killed"),
+])
+def test_hit_outcome_refuses_what_consequences_of_hit_refuses(records, squad, res, match):
+    from kirby_campaign import hit_outcome
+    fields = {"target_killed": False, "casualties": (), "survivors_who_saw": ("p-vic",),
+              "leaked": False, "how": "history"}
+    fields.update(res)
+    with pytest.raises(ValueError, match=match):
+        hit_outcome(_core_squad(**squad), HitResult(**fields), state=WorldState(**records),
+                    date=DAY, cause_event_id="se-1", relation_id="r-new")

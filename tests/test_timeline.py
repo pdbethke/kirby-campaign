@@ -77,3 +77,9 @@ def test_a_drafted_law_is_in_force_until_struck():
 def test_a_law_cannot_be_repealed_before_it_was_enacted():
     with pytest.raises(ValueError, match="l-1"):
         _law(repealed=D(year=121, month=1, day=1))
+
+
+def test_a_history_cause_names_its_scheduled_event():
+    assert Cause(kind="history", ref="se-1").ref == "se-1"
+    with pytest.raises(ValueError, match="history cause must name"):
+        Cause(kind="history", ref=None)

@@ -104,3 +104,8 @@ def test_a_relation_cannot_end_before_it_began():
 def test_an_unknown_relation_kind_is_refused():
     with pytest.raises(ValueError, match="romance"):
         _relation(kind="romance")
+
+
+def test_informant_is_a_relation_kind():
+    from kirby_campaign import RELATION_KINDS
+    assert "informant" in RELATION_KINDS

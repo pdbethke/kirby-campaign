@@ -17,7 +17,7 @@ from kirby_campaign.world_date import WorldDate
 ORGANISATION_KINDS = ("dynasty", "mob_family", "villain_org", "gang", "agency", "other")
 #: What an EntityRef may point at.
 ENTITY_KINDS = ("person", "organisation", "polity", "locale")
-RELATION_KINDS = ("kin", "alliance", "war", "vassalage", "trade", "grudge", "debt")
+RELATION_KINDS = ("kin", "alliance", "war", "vassalage", "trade", "grudge", "debt", "informant")
 
 
 @dataclass(frozen=True, kw_only=True)
