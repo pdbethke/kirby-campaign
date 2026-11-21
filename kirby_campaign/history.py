@@ -13,11 +13,14 @@ one event at a time and keeps the statuses (spec: kirby
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from kirby_campaign._checks import require_choice, require_text
-from kirby_campaign.organisation import RELATION_KINDS, EntityRef
-from kirby_campaign.polity import TENURE_HOW
+from kirby_campaign.hits import HitResult, Squad, hit_outcome
+from kirby_campaign.membership import Membership
+from kirby_campaign.organisation import RELATION_KINDS, EntityRef, Organisation, Relation
+from kirby_campaign.polity import TENURE_HOW, Tenure
+from kirby_campaign.timeline import Cause, WorldEvent
 from kirby_campaign.world_date import WorldDate
 from kirby_campaign.world_state import WorldState
 
@@ -473,3 +476,174 @@ def judge(event: ScheduledEvent, *, state: WorldState,
     relation; a ``happened`` naming no earlier event) raises. ``schedule`` holds
     the other events' statuses, which a ``happened`` condition reads."""
     return _Judge(event, state, schedule).verdict()
+
+
+# ── what a happening event changes ─────────────────────────────────────────
+
+@dataclass(frozen=True, kw_only=True)
+class HistoryChanges:
+    """New records and replacements for the caller to apply. A closed or ended
+    record is the existing one with its end date set to the event's date."""
+
+    deaths: tuple[str, ...]
+    memberships_opened: tuple[Membership, ...]
+    memberships_closed: tuple[Membership, ...]
+    tenures_opened: tuple[Tenure, ...]
+    tenures_closed: tuple[Tenure, ...]
+    relations_opened: tuple[Relation, ...]
+    relations_ended: tuple[Relation, ...]
+    #: Replacement organisations with their new head and heir.
+    heads_set: tuple[Organisation, ...]
+    grudges: tuple[Relation, ...]
+    event: WorldEvent
+
+
+def _once(event_id: str, seen: set, key: tuple, what: str) -> None:
+    if key in seen:
+        raise ValueError(f"scheduled event {event_id!r}: {key[0]!r} is the subject of more "
+                         f"than one {what}; one event changes each thing once")
+    seen.add(key)
+
+
+def changes_of(event: ScheduledEvent, *, state: WorldState,
+               schedule: tuple[ScheduledEvent, ...]) -> HistoryChanges:
+    """The changes ``event`` makes, judged against the world before it. Raises
+    unless the event happens."""
+    verdict = judge(event, state=state, schedule=schedule)
+    if verdict.outcome != "happens":
+        raise ValueError(f"scheduled event {event.id!r} is {verdict.outcome} "
+                         f"({'; '.join(verdict.reasons)}); only a happening event has changes")
+    when, eid = event.date, event.id
+    deaths: list[str] = []
+    grudges: list[Relation] = []
+    opened_m: list[Membership] = []
+    closed_m: list[Membership] = []
+    opened_t: list[Tenure] = []
+    closed_t: list[Tenure] = []
+    opened_r: list[Relation] = []
+    ended_r: list[Relation] = []
+    heads: list[Organisation] = []
+    dead: set = set()
+    in_org: set = set()
+    in_office: set = set()
+
+    def open_membership(who: str, org_id: str) -> Membership:
+        return next(m for m in state.memberships_of(who) if m.organisation_id == org_id)
+
+    for x in event.effects:
+        if isinstance(x, Hit):
+            killed = (x.target_id,) if x.target_killed else ()
+            casualties = killed + x.other_casualties
+            for who in casualties:
+                _once(eid, dead, (who,), "death")
+            defenders = tuple(dict.fromkeys(
+                (x.target_id, *(w for w in x.other_casualties if w not in x.attackers),
+                 *x.survivors_who_saw)))
+            squad = Squad(attackers=x.attackers, defenders=defenders, target_id=x.target_id,
+                          attacker_org_id=x.attacker_org_id, defender_org_id=x.target_org_id)
+            result = HitResult(target_killed=x.target_killed, casualties=casualties,
+                               survivors_who_saw=x.survivors_who_saw, leaked=x.leaked,
+                               how="history")
+            out = hit_outcome(squad, result, state=state, date=when, cause_event_id=eid,
+                              relation_id=x.grudge_relation_id)
+            deaths.extend(out.deaths)
+            if out.grudge is not None:
+                grudges.append(out.grudge)
+        elif isinstance(x, Death):
+            _once(eid, dead, (x.person_id,), "death")
+            deaths.append(x.person_id)
+        elif isinstance(x, (Join, Leave, RankChange)):
+            _once(eid, in_org, (x.person_id, x.organisation_id), "membership change")
+            if not isinstance(x, Join):
+                closed_m.append(replace(open_membership(x.person_id, x.organisation_id),
+                                        ended=when))
+            if not isinstance(x, Leave):
+                opened_m.append(Membership(
+                    id=x.membership_id, world_id=state.world_id,
+                    organisation_id=x.organisation_id, person_id=x.person_id, rank=x.rank,
+                    started=when, ended=None, source_ref=None, source_status=None))
+        elif isinstance(x, (TakeOffice, LeaveOffice)):
+            _once(eid, in_office, (x.person_id, x.office_id), "change of office")
+            if isinstance(x, LeaveOffice):
+                closed_t.extend(replace(t, ended=when) for t in state.tenures
+                                if (t.person_id, t.office_id) == (x.person_id, x.office_id)
+                                and t.is_open)
+            else:
+                opened_t.append(Tenure(
+                    id=x.tenure_id, world_id=state.world_id, office_id=x.office_id,
+                    person_id=x.person_id, started=when, ended=None, how=x.how,
+                    source_ref=None, source_status=None))
+        elif isinstance(x, NewRelation):
+            opened_r.append(Relation(
+                id=x.relation_id, world_id=state.world_id, kind=x.kind, a=x.a, b=x.b,
+                since=when, until=None, cause_event_id=eid, source_ref=None,
+                source_status=None))
+        elif isinstance(x, EndRelation):
+            ended_r.append(replace(state.relation(x.relation_id), until=when))
+        elif isinstance(x, SetHead):
+            heads.append(replace(state.organisation(x.organisation_id), head_id=x.head_id,
+                                 heir_id=x.heir_id))
+
+    for who in dead:
+        for org_id in {o for (p, o) in in_org if p == who[0]}:
+            raise ValueError(f"scheduled event {eid!r}: {who[0]!r} dies and changes "
+                             f"membership of {org_id!r} in the same event")
+        for office_id in {o for (p, o) in in_office if p == who[0]}:
+            raise ValueError(f"scheduled event {eid!r}: {who[0]!r} dies and changes "
+                             f"office {office_id!r} in the same event")
+    for who in deaths:
+        closed_m.extend(replace(m, ended=when) for m in state.memberships_of(who))
+        closed_t.extend(replace(t, ended=when) for t in state.tenures
+                        if t.person_id == who and t.is_open)
+    named = {h.id for h in heads}
+    for m in closed_m:
+        org = state.organisation(m.organisation_id)
+        if org.head_id == m.person_id and m.person_id not in deaths and org.id not in named:
+            raise ValueError(f"scheduled event {eid!r}: {m.person_id!r} is head of {org.id!r} "
+                             "and leaves it; the same event must name a successor (set head)")
+
+    world_event = WorldEvent(
+        id=eid, world_id=event.world_id, date=when, kind=event.kind, actors=event.actors,
+        places=event.places, groups=event.groups, truth=event.truth,
+        public_account=event.public_account, cause=Cause(kind="history", ref=eid),
+        source_ref=None)
+    return HistoryChanges(
+        deaths=tuple(deaths), memberships_opened=tuple(opened_m),
+        memberships_closed=tuple(closed_m), tenures_opened=tuple(opened_t),
+        tenures_closed=tuple(closed_t), relations_opened=tuple(opened_r),
+        relations_ended=tuple(ended_r), heads_set=tuple(heads), grudges=tuple(grudges),
+        event=world_event)
+
+
+# ── settling ───────────────────────────────────────────────────────────────
+
+_SETTLED = {"happens": "happened", "dropped": "dropped",
+            "waiting_on_session": "waiting_on_session"}
+
+
+def settle(event: ScheduledEvent, verdict: HistoryVerdict) -> ScheduledEvent:
+    """``event`` with the status its verdict gives it."""
+    if verdict.event_id != event.id:
+        raise ValueError(f"verdict on {verdict.event_id!r} cannot settle {event.id!r}")
+    return replace(event, status=_SETTLED[verdict.outcome])
+
+
+def _waiting_at_table(event: ScheduledEvent) -> None:
+    if event.status != "waiting_on_session" or event.at_table is None:
+        raise ValueError(f"scheduled event {event.id!r} is {event.status}, not waiting at a "
+                         "table; only a staged event that is waiting is settled there")
+
+
+def played_as_history(event: ScheduledEvent) -> ScheduledEvent:
+    """The table played a staged event as recorded: un-stage it, so the next
+    judgement lets it happen."""
+    _waiting_at_table(event)
+    return replace(event, at_table=None, status="pending")
+
+
+def changed_at_table(event: ScheduledEvent) -> HistoryVerdict:
+    """The table changed a staged event: it is dropped. The players' version is
+    recorded as the session's own events."""
+    _waiting_at_table(event)
+    return HistoryVerdict(event_id=event.id, outcome="dropped",
+                          reasons=("changed at the table",), campaign_id=None)

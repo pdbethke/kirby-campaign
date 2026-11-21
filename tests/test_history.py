@@ -13,14 +13,20 @@ from kirby_campaign import (
     Hit,
     Join,
     Leave,
+    LeaveOffice,
     NewRelation,
     RankChange,
     ScheduledEvent,
     SetHead,
+    TakeOffice,
     WorldDate,
     WorldState,
+    changed_at_table,
+    changes_of,
     due,
     judge,
+    played_as_history,
+    settle,
 )
 
 W = "w-1"
@@ -316,3 +322,157 @@ def test_happened_must_name_an_earlier_event_in_the_schedule(state, ref):
     funeral = replace(_funeral(), conditions=(cond("happened", scheduled_event_id=ref),))
     with pytest.raises(ValueError, match=ref):
         _verdict(funeral, state, (later, funeral))
+
+
+# ── changes_of and settle ──────────────────────────────────────────────────
+
+def _changes(e, state):
+    return changes_of(e, state=state, schedule=(e,))
+
+
+def test_a_historical_hit_kills_closes_and_leaves_a_grudge(state):
+    e = scheduled("se-1", D, 0, effects=(hit_effect(survivors=("p-b1",)),),
+                  public_account="Vic Brenner was found in his car.")
+    ch = _changes(e, state)
+    assert ch.deaths == ("p-vic",)
+    assert [(m.person_id, m.ended) for m in ch.memberships_closed] == [("p-vic", D)]
+    assert [(g.id, g.a.id, g.b.id, g.cause_event_id) for g in ch.grudges] == [
+        ("r-g", "brenner-family", "talley-outfit", "se-1")]
+    assert (ch.event.id, ch.event.cause.kind, ch.event.cause.ref) == ("se-1", "history", "se-1")
+    assert (ch.event.truth, ch.event.public_account) == (e.truth, e.public_account)
+
+
+def test_a_failed_historical_hit_kills_nobody_but_still_makes_a_grudge(state):
+    e = scheduled("se-1", D, 0, effects=(hit_effect(killed=False, survivors=("p-vic",)),))
+    ch = _changes(e, state)
+    assert ch.deaths == () and ch.memberships_closed == ()
+    assert len(ch.grudges) == 1
+
+
+def test_a_hit_with_no_witness_leaves_no_grudge(state):
+    assert _changes(scheduled("se-1", D, 0, effects=(hit_effect(),)), state).grudges == ()
+
+
+def test_a_promotion_closes_the_old_rank_and_opens_the_new(state):
+    e = scheduled("se-1", D, 0, effects=(RankChange(
+        person_id="p-b1", organisation_id="brenner-family", rank="lieutenant",
+        membership_id="m-b1-lt"),))
+    ch = _changes(e, state)
+    assert [(m.id, m.ended) for m in ch.memberships_closed] == [("m-brenner-family-p-b1", D)]
+    assert [(m.id, m.rank, m.started, m.ended) for m in ch.memberships_opened] == [
+        ("m-b1-lt", "lieutenant", D, None)]
+
+
+def test_joining_and_leaving(state):
+    e = scheduled("se-1", D, 0, effects=(
+        Leave(person_id="p-t2", organisation_id="talley-outfit"),
+        Join(person_id="p-t2", organisation_id="brenner-family", rank="soldier",
+             membership_id="m-t2-b")))
+    ch = _changes(e, state)
+    assert [m.organisation_id for m in ch.memberships_closed] == ["talley-outfit"]
+    assert [m.organisation_id for m in ch.memberships_opened] == ["brenner-family"]
+
+
+def test_an_informant_relation_opens_on_the_date(state):
+    e = scheduled("se-1", D, 0, effects=(NewRelation(
+        relation_id="r-inf", kind="informant", a=EntityRef(kind="person", id="p-t1"),
+        b=EntityRef(kind="organisation", id="the-coil")),))
+    (r,) = _changes(e, state).relations_opened
+    assert (r.id, r.kind, r.since, r.until, r.cause_event_id) == ("r-inf", "informant", D, None,
+                                                                  "se-1")
+
+
+def test_ending_a_relation_sets_until(state):
+    e = scheduled("se-1", D, 0, effects=(EndRelation(relation_id="r-grudge"),))
+    (r,) = _changes(e, state).relations_ended
+    assert (r.id, r.until) == ("r-grudge", D)
+
+
+def test_a_dead_officeholder_leaves_office(state):
+    ch = _changes(scheduled("se-1", D, 0, effects=(Death(person_id="p-mayor"),)), state)
+    assert ch.deaths == ("p-mayor",)
+    assert [(t.id, t.ended) for t in ch.tenures_closed] == [("t-mayor", D)]
+
+
+def test_taking_and_leaving_office(state):
+    e = scheduled("se-1", D, 0, effects=(
+        LeaveOffice(person_id="p-mayor", office_id="mayor"),
+        TakeOffice(person_id="p-sal", office_id="mayor", tenure_id="t-sal", how="elected")))
+    ch = _changes(e, state)
+    assert [t.id for t in ch.tenures_closed] == ["t-mayor"]
+    assert [(t.id, t.person_id, t.started, t.how) for t in ch.tenures_opened] == [
+        ("t-sal", "p-sal", D, "elected")]
+
+
+def test_set_head_names_the_new_boss(state):
+    e = scheduled("se-1", D, 0, effects=(
+        Death(person_id="p-sal"),
+        SetHead(organisation_id="brenner-family", head_id="p-vic", heir_id="p-b1")))
+    (org,) = _changes(e, state).heads_set
+    assert (org.id, org.head_id, org.heir_id) == ("brenner-family", "p-vic", "p-b1")
+
+
+@pytest.mark.parametrize("effects", [
+    (hit_effect(), Death(person_id="p-vic")),
+    (hit_effect(others=("p-b1",)), Death(person_id="p-b1")),
+    (RankChange(person_id="p-b1", organisation_id="brenner-family", rank="lieutenant",
+                membership_id="m-1"), Leave(person_id="p-b1", organisation_id="brenner-family")),
+    (Death(person_id="p-b1"), RankChange(person_id="p-b1", organisation_id="brenner-family",
+                                         rank="lieutenant", membership_id="m-1")),
+])
+def test_the_same_person_twice_in_one_event_is_bad_data(state, effects):
+    e = scheduled("se-1", D, 0, effects=effects)
+    with pytest.raises(ValueError, match="p-(vic|b1)"):
+        _changes(e, state)
+
+
+def test_the_boss_cannot_leave_without_a_successor(state):
+    e = scheduled("se-1", D, 0, effects=(Leave(person_id="p-sal",
+                                               organisation_id="brenner-family"),))
+    with pytest.raises(ValueError, match="head of 'brenner-family'"):
+        _changes(e, state)
+
+
+def test_a_boss_may_step_down_when_a_successor_is_named(state):
+    e = scheduled("se-1", D, 0, effects=(
+        Leave(person_id="p-sal", organisation_id="brenner-family"),
+        SetHead(organisation_id="brenner-family", head_id="p-vic", heir_id=None)))
+    assert _changes(e, state).heads_set[0].head_id == "p-vic"
+
+
+def test_changes_are_refused_for_an_event_that_does_not_happen(state):
+    e = scheduled("se-1", D, 0, conditions=(cond("alive", person_id="p-dead"),))
+    with pytest.raises(ValueError, match="dropped"):
+        _changes(e, state)
+
+
+def test_settle_and_the_table(state):
+    staged = scheduled("se-1", D, 0, at_table="c-1")
+    e = settle(staged, judge(staged, state=state, schedule=(staged,)))
+    assert e.status == "waiting_on_session"
+    played = played_as_history(e)
+    assert (played.at_table, played.status) == (None, "pending")
+    assert judge(played, state=state, schedule=(played,)).outcome == "happens"
+    v = changed_at_table(e)
+    assert (v.outcome, v.reasons) == ("dropped", ("changed at the table",))
+    assert settle(e, v).status == "dropped"
+
+
+def test_settle_maps_each_outcome(state):
+    e = scheduled("se-1", D, 0)
+    assert settle(e, judge(e, state=state, schedule=(e,))).status == "happened"
+
+
+def test_settle_refuses_another_events_verdict(state):
+    a, b = scheduled("se-a", D, 0), scheduled("se-b", D, 1)
+    with pytest.raises(ValueError, match="se-b"):
+        settle(a, judge(b, state=state, schedule=(a, b)))
+
+
+@pytest.mark.parametrize("status", ["pending", "happened", "dropped"])
+def test_only_a_waiting_event_can_be_settled_at_the_table(status):
+    e = scheduled("se-1", D, 0, at_table="c-1", status=status)
+    with pytest.raises(ValueError, match="waiting"):
+        played_as_history(e)
+    with pytest.raises(ValueError, match="waiting"):
+        changed_at_table(e)
