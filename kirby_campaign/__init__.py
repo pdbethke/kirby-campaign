@@ -52,6 +52,12 @@ from kirby_campaign.hits import (
     resolve_hit_by_odds,
     select_hit_squad,
 )
+from kirby_campaign.knowledge import (
+    CampaignNotes,
+    CharacterKnowledge,
+    KnowledgeSource,
+    knowledge_of,
+)
 from kirby_campaign.membership import Membership
 from kirby_campaign.organisation import (
     ENTITY_KINDS,
@@ -137,9 +143,11 @@ __all__ = [
     "TENURE_HOW",
     "TRUTH",
     "CampaignLayer",
+    "CampaignNotes",
     "Cause",
     "Chain",
     "ChainStep",
+    "CharacterKnowledge",
     "Condition",
     "Consequences",
     "Death",
@@ -153,6 +161,7 @@ __all__ = [
     "HitResult",
     "Join",
     "Kin",
+    "KnowledgeSource",
     "Law",
     "Leave",
     "LeaveOffice",
@@ -189,6 +198,7 @@ __all__ = [
     "failure_chance",
     "hit_outcome",
     "judge",
+    "knowledge_of",
     "played_as_history",
     "resolve_hit_by_odds",
     "rulings_in_fight",
