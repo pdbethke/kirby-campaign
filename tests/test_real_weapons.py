@@ -37,6 +37,11 @@ def test_charged_with_calibre_gives_both_records():
     assert c == CalibreRecord("c1", "ravel", "P1", "9mm")
 
 
+def test_calibre_is_stored_as_the_engine_normalises_it():
+    _, c = state(src(True), calibre=" 9mm ")
+    assert c.calibre == "9mm"
+
+
 def test_uncharged_without_calibre_gives_group_only():
     g, c = state(src(False))
     assert g.wf == wf() and c is None

@@ -95,6 +95,7 @@ def state_real_weapon(
     ammunition), and a calibre the engine's `Calibre` rejects. Stores nothing.
     """
     name = f"{source.source.name!r} ({power_id})"
+    # wf_vocabulary is the engine's single source; check_statement validates against it too.
     vocabulary = wf_vocabulary()
     if wf not in vocabulary:
         raise RealWeaponRefused(
@@ -110,7 +111,8 @@ def state_real_weapon(
     if calibre is None:
         return group, None
     try:
-        Calibre(calibre)
+        engine_name = Calibre(calibre).name
     except ValueError as e:
         raise RealWeaponRefused(f"{name}: {e}; state the cartridge's name") from e
-    return group, CalibreRecord(campaign_id, character_id, power_id, calibre)
+    # Store the engine's normalised (stripped) name: the row equals what the engine compares.
+    return group, CalibreRecord(campaign_id, character_id, power_id, engine_name)
