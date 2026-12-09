@@ -2,6 +2,17 @@
 
 ## 0.3.0
 
+### Added: real_weapons
+Stored Real Weapon statements become the engine's start-of-fight statements.
+- `WeaponGroupRecord`, `CalibreRecord`: one row per statement.
+- `weapon_groups_in_fight`, `calibres_in_fight` (`campaign_id`, `character_id`
+  required): that campaign's and character's rows, sorted by `power_id`, as
+  `WeaponGroup` / `WeaponCalibre`.
+- `state_real_weapon`: the GM's act. Checks a WF group against
+  `wf_vocabulary()`, a calibre on a charged weapon (and none on a blade), and
+  returns the records to store; raises `RealWeaponRefused` naming the power.
+- Needs kirby-combat 0.47.1.
+
 ### Added: the world model
 Records for a campaign world that several campaigns can share. Design: kirby
 `docs/superpowers/specs/2026-11-21-living-world-design.md` §6.2-6.7.

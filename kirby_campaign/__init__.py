@@ -70,6 +70,14 @@ from kirby_campaign.organisation import (
 )
 from kirby_campaign.person import Kin, Person
 from kirby_campaign.polity import POLITY_KINDS, SCOPE_KINDS, TENURE_HOW, Office, Polity, Tenure
+from kirby_campaign.real_weapons import (
+    CalibreRecord,
+    RealWeaponRefused,
+    WeaponGroupRecord,
+    calibres_in_fight,
+    state_real_weapon,
+    weapon_groups_in_fight,
+)
 from kirby_campaign.rulings import RulingRecord, rulings_in_fight
 from kirby_campaign.team import (
     TEAM_TYPES,
@@ -173,8 +181,11 @@ __all__ = [
     "Polity",
     "Rank",
     "RankChange",
+    "RealWeaponRefused",
     "Relation",
     "RulingRecord",
+    "WeaponGroupRecord",
+    "CalibreRecord",
     "ScheduledEvent",
     "SetHead",
     "Squad",
@@ -199,10 +210,13 @@ __all__ = [
     "hit_outcome",
     "judge",
     "knowledge_of",
+    "calibres_in_fight",
     "played_as_history",
     "resolve_hit_by_odds",
     "rulings_in_fight",
     "select_hit_squad",
+    "state_real_weapon",
+    "weapon_groups_in_fight",
     "settle",
     "side_of_team",
     "sides_from_teams",

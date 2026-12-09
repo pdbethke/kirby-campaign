@@ -88,7 +88,7 @@ def test_the_declared_dependencies_are_the_engine_and_the_places():
     """kirby-world joined kirby-combat for the world model: world records carry
     its ``SourceRef``, and their locale ids name its ``Locale``s."""
     text = (ROOT / "pyproject.toml").read_text()
-    assert 'dependencies = ["kirby-combat>=0.39.0", "kirby-world>=0.2.2"]' in text
+    assert 'dependencies = ["kirby-combat>=0.47.1", "kirby-world>=0.2.2"]' in text
 
 
 def test_the_package_imports():
