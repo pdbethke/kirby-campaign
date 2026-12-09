@@ -26,8 +26,8 @@ def wf() -> str:
 
 
 def state(source, **kw):
-    args = dict(campaign_id="c1", character_id="ravel", power_id="P1", wf=wf(), calibre=None)
-    args.update(kw)
+    args = {"campaign_id": "c1", "character_id": "ravel", "power_id": "P1",
+            "wf": wf(), "calibre": None, **kw}
     return state_real_weapon(source, **args)
 
 
