@@ -263,63 +263,100 @@ def test_rebase_errors_are_value_errors():
     assert issubclass(v.NotPinned, ValueError) and issubclass(v.RebaseUnchanged, ValueError)
 
 
-# ---- what a switch may do, given where the instance stands (Task 12 review round 1) -------
+# ---- what a switch may do (Task 12 review round 3) ------------------------------------------
+#
+# A switch never chooses a base version; only a rebase does. A switch to PINNED freezes the
+# base version the instance reads NOW (``reads_now``: the latest when it reads LIVE, its pin
+# when it reads PINNED), stated explicitly as ``pin``. The one exception: an instance that reads
+# nothing (inherits PINNED with no stored pin) may be pinned at any stated version.
 
 P, L = InheritanceMode.PINNED, InheritanceMode.LIVE
 
 
-@pytest.mark.parametrize("reads, states, pinned, to, pin", [
-    (L, None, None, P, 1),      # a live inheriting instance is pinned
-    (L, L, 3, P, 3),            # a LIVE instance restates its stored pin
-    (L, None, 4, P, 4),         # an inheriting LIVE one restates its stored pin
-    (P, None, 2, P, 2),         # states the PINNED it inherits, same pin: no pin moves
-    (P, P, 2, L, None),
-    (P, P, 2, None, None),
-    (L, None, None, L, None),
-    (P, None, 2, L, None),
-    (P, None, None, P, 1),      # inherits PINNED with no pin (unreadable): pinning it is no move
+def switch(reads, reads_now, states, pinned, to, pin):
+    v.check_switch(reads=reads, reads_now=reads_now, states=states, pinned=pinned, to=to,
+                   pin=pin)
+
+
+@pytest.mark.parametrize("reads, reads_now, states, pinned, to, pin", [
+    (L, 5, None, None, P, 5),   # a live inheriting instance freezes at the latest
+    (L, 5, L, 3, P, 5),         # a LIVE instance with a leftover pin freezes at the latest
+    (L, 5, None, 4, P, 5),      # the same, inheriting a LIVE campaign
+    (P, 2, None, 2, P, 2),      # states the PINNED it inherits, at the pin it reads
+    (P, 2, P, 2, L, None),
+    (P, 2, P, 2, None, None),
+    (L, 5, None, None, L, None),
+    (P, 2, None, 2, L, None),
+    (P, None, None, None, P, 1),  # reads nothing: may be pinned at any stated version
+    (P, None, None, None, P, 7),
 ])
-def test_check_switch_allows(reads, states, pinned, to, pin):
-    v.check_switch(reads=reads, states=states, pinned=pinned, to=to, pin=pin)
+def test_check_switch_allows(reads, reads_now, states, pinned, to, pin):
+    switch(reads, reads_now, states, pinned, to, pin)
 
 
-@pytest.mark.parametrize("reads, states, pinned, pin", [
-    (P, P, 2, 3), (P, None, 2, 3), (L, L, 3, 1), (L, None, 3, 1)])
-def test_a_switch_to_pinned_that_would_move_a_stored_pin_is_refused(reads, states, pinned, pin):
-    """A pin moves only by REBASE, whatever the instance reads now (round 2 ruling)."""
+@pytest.mark.parametrize("reads, reads_now, states, pinned, pin", [
+    (P, 2, P, 2, 3),            # moving an explicit pin
+    (P, 2, None, 2, 3),         # moving an inherited pin
+    (L, 5, L, 3, 3),            # back to a leftover pin: a LIVE read is the latest, not 3
+    (L, 5, L, None, 4),         # an arbitrary earlier version
+    (L, 5, None, 3, 1),
+])
+def test_a_switch_to_pinned_at_another_version_than_it_reads_now_is_refused(
+        reads, reads_now, states, pinned, pin):
     with pytest.raises(v.UseRebase, match="rebase"):
-        v.check_switch(reads=reads, states=states, pinned=pinned, to=P, pin=pin)
+        switch(reads, reads_now, states, pinned, P, pin)
 
 
-def test_two_switches_cannot_move_a_pin_through_live():
-    """PINNED v1, then LIVE (the pin stays 1), then PINNED v2: the second switch is refused."""
-    v.check_switch(reads=P, states=P, pinned=1, to=L, pin=None)
+def test_the_two_step_bypass_is_closed():
+    """PINNED v1, LIVE (latest 3), then PINNED: at an old or arbitrary version refused, at the
+    latest allowed."""
+    switch(P, 1, P, 1, L, None)
+    for k in (1, 2):
+        with pytest.raises(v.UseRebase):
+            switch(L, 3, L, 1, P, k)
+    switch(L, 3, L, 1, P, 3)
+
+
+def test_the_stuck_instance_freezes_at_the_latest():
+    """A LIVE instance whose leftover pin (v1) its published edits no longer fit: it freezes at
+    the latest it reads (which they fit), and a rebase moves it from there."""
+    switch(L, 4, L, 1, P, 4)
+    v.check_rebase(P, pinned=4, to=2)
+
+
+def test_an_instance_inheriting_a_pinned_campaign_cannot_move_its_pin_by_switches():
+    switch(P, 1, None, 1, L, None)
     with pytest.raises(v.UseRebase):
-        v.check_switch(reads=L, states=L, pinned=1, to=P, pin=2)
-
-
-def test_two_switches_cannot_move_the_pin_of_an_instance_inheriting_a_pinned_campaign():
-    """Inheriting a PINNED campaign at pin 1, then LIVE, then PINNED v2: refused."""
-    v.check_switch(reads=P, states=None, pinned=1, to=L, pin=None)
+        switch(L, 3, L, 1, P, 2)
     with pytest.raises(v.UseRebase):
-        v.check_switch(reads=L, states=L, pinned=1, to=P, pin=2)
-    with pytest.raises(v.UseRebase):
-        v.check_switch(reads=P, states=None, pinned=1, to=P, pin=2)
+        switch(P, 1, None, 1, P, 2)
 
 
-@pytest.mark.parametrize("reads, states, pinned, to, pin", [
-    (P, P, 2, P, 2), (L, L, None, L, None), (L, None, None, None, None),
-    (P, None, 2, None, None)])
-def test_a_switch_to_where_the_instance_stands_is_refused(reads, states, pinned, to, pin):
+@pytest.mark.parametrize("reads, reads_now, states, pinned, to, pin", [
+    (P, 2, P, 2, P, 2), (L, 5, L, None, L, None), (L, 5, None, None, None, None),
+    (P, 2, None, 2, None, None)])
+def test_a_switch_to_where_the_instance_stands_is_refused(reads, reads_now, states, pinned, to,
+                                                          pin):
     with pytest.raises(v.SwitchUnchanged):
-        v.check_switch(reads=reads, states=states, pinned=pinned, to=to, pin=pin)
+        switch(reads, reads_now, states, pinned, to, pin)
 
 
 def test_check_switch_checks_the_pin_first():
     with pytest.raises(v.PinRequired):
-        v.check_switch(reads=L, states=None, pinned=None, to=P, pin=None)
+        switch(L, 5, None, None, P, None)
     with pytest.raises(v.PinRefused):
-        v.check_switch(reads=L, states=None, pinned=None, to=L, pin=1)
+        switch(L, 5, None, None, L, 1)
+
+
+@pytest.mark.parametrize("reads, reads_now, pinned", [
+    (L, None, None),            # a LIVE read always reads a version
+    (L, 0, None),
+    (P, 3, 2),                  # a PINNED read reads its pin
+    (P, None, 2),
+])
+def test_check_switch_refuses_a_reads_now_that_does_not_match(reads, reads_now, pinned):
+    with pytest.raises(ValueError, match="reads_now"):
+        switch(reads, reads_now, None, pinned, P, 1)
 
 
 def test_check_campaign_switch():

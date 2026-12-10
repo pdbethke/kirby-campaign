@@ -168,9 +168,9 @@ def base_version_to_read(mode: InheritanceMode, *, latest: int, pinned: int | No
 #
 # WHERE THE PIN LIVES. An instance stores one pin: the base version it reads
 # whenever its mode (``mode_of``) is PINNED, whether it states PINNED itself or
-# inherits a PINNED campaign's. A switch of the instance to PINNED (which
-# states the pin) sets it when none is stored and may only restate it
-# otherwise; only a rebase moves it (``check_switch``). A switch to LIVE or
+# inherits a PINNED campaign's. A switch of the instance to PINNED freezes
+# the base version it reads now (stated as the pin; ``check_switch``), and
+# only a rebase chooses another. A switch to LIVE or
 # back to inheriting states no pin and leaves the stored one as it is, so an
 # inheriting instance of a PINNED campaign keeps reading the release it was
 # pinned to. A campaign has a mode and no pin.
@@ -244,35 +244,50 @@ def check_rebase(mode: InheritanceMode, *, pinned: int | None, to: int) -> None:
 
 
 class UseRebase(ValueError):
-    """A switch to PINNED that would move the pin of an instance already reading PINNED: moving
-    a pin is a rebase (its own act, ``GmAct.REBASE``, with its own checks)."""
+    """A switch to PINNED at another base version than the instance reads now: a switch only
+    freezes what it reads; choosing a base version is a rebase (``GmAct.REBASE``)."""
 
 
 class SwitchUnchanged(ValueError):
     """A switch to the mode (and pin) the instance or campaign already has."""
 
 
-def check_switch(*, reads: InheritanceMode, states: InheritanceMode | None,
-                 pinned: int | None, to: InheritanceMode | None, pin: int | None) -> None:
-    """A switch of an instance that reads ``reads`` (``mode_of``), states ``states`` and stores
-    pin ``pinned``, to ``to`` with ``pin``. The pin must suit ``to`` (``check_pin``); a switch
-    to where the instance stands is refused (``SwitchUnchanged``); and a pin moves only by
-    REBASE: a switch to PINNED that states a pin other than the stored one is refused
-    (``UseRebase``) whatever the instance reads now. Otherwise an AI GM could move a pin with
-    SWITCH_MODE acts past a policy that gates REBASE, in one switch or in two (PINNED v1, LIVE,
-    PINNED v2). A switch to PINNED that restates the stored pin, or states one when none is
-    stored (the instance reads nothing pinned yet, and a rebase needs a pin to move from), is
-    allowed."""
+def check_switch(*, reads: InheritanceMode, reads_now: int | None,
+                 states: InheritanceMode | None, pinned: int | None,
+                 to: InheritanceMode | None, pin: int | None) -> None:
+    """A switch of an instance that reads ``reads`` (``mode_of``) at base version ``reads_now``,
+    states ``states`` and stores pin ``pinned``, to ``to`` with ``pin``.
+
+    A switch never chooses a base version; only a rebase does. ``reads_now`` is what the
+    instance reads NOW: the latest base version when it reads LIVE, its pin when it reads PINNED,
+    None when it reads PINNED with no pin (it reads nothing). The checks, in order:
+
+    * the pin suits ``to`` (``check_pin``);
+    * a switch to where the instance stands is refused (``SwitchUnchanged``);
+    * a switch to PINNED freezes what the instance reads now, stated explicitly as ``pin`` (no
+      default): any other pin is refused (``UseRebase``), so an AI GM cannot move a pin with
+      SWITCH_MODE acts past a policy that gates REBASE, in one switch or in two. A pin left over
+      from an earlier PINNED period is irrelevant while the instance reads LIVE, and is
+      overwritten by the freeze. The one exception: an instance that reads nothing may be pinned
+      at any stated version (a rebase needs a pin to move from). Switching to LIVE (reading the
+      latest) is SWITCH_MODE's own meaning and stays allowed.
+    """
     if not isinstance(reads, InheritanceMode):
         raise ValueError(f"check_switch: reads {reads!r} is not an InheritanceMode")  # noqa: TRY004
+    if reads is InheritanceMode.LIVE:
+        _require_version_number("check_switch", "reads_now (a LIVE read is the latest)",
+                                reads_now)
+    elif reads_now != pinned:
+        raise ValueError(f"check_switch: reads_now {reads_now!r} is not the pin {pinned!r} a "
+                         "PINNED instance reads")
     check_pin(to, pin)
     if to is states and (to is not InheritanceMode.PINNED or pin == pinned):
         said = "inherit the campaign's mode" if to is None else to.name
         raise SwitchUnchanged(f"check_switch: the instance already states {said}"
                               + (f" pinned to base version {pin}" if pin is not None else ""))
-    if to is InheritanceMode.PINNED and pinned is not None and pin != pinned:
-        raise UseRebase(f"check_switch: the instance's stored pin is base version {pinned}: "
-                        f"switch to PINNED at {pinned}, then use rebase to move it to base "
+    if to is InheritanceMode.PINNED and reads_now is not None and pin != reads_now:
+        raise UseRebase(f"check_switch: the instance reads base version {reads_now} now: a switch "
+                        f"to PINNED freezes it at {reads_now}; use rebase to move it to base "
                         f"version {pin}")
 
 
