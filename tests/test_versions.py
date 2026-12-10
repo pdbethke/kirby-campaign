@@ -270,7 +270,8 @@ P, L = InheritanceMode.PINNED, InheritanceMode.LIVE
 
 @pytest.mark.parametrize("reads, states, pinned, to, pin", [
     (L, None, None, P, 1),      # a live inheriting instance is pinned
-    (L, L, 3, P, 1),            # a LIVE instance is pinned anywhere: it reads no pin now
+    (L, L, 3, P, 3),            # a LIVE instance restates its stored pin
+    (L, None, 4, P, 4),         # an inheriting LIVE one restates its stored pin
     (P, None, 2, P, 2),         # states the PINNED it inherits, same pin: no pin moves
     (P, P, 2, L, None),
     (P, P, 2, None, None),
@@ -283,11 +284,27 @@ def test_check_switch_allows(reads, states, pinned, to, pin):
 
 
 @pytest.mark.parametrize("reads, states, pinned, pin", [
-    (P, P, 2, 3), (P, None, 2, 3)])
-def test_a_switch_to_pinned_of_an_instance_reading_pinned_moving_its_pin_is_refused(
-        reads, states, pinned, pin):
+    (P, P, 2, 3), (P, None, 2, 3), (L, L, 3, 1), (L, None, 3, 1)])
+def test_a_switch_to_pinned_that_would_move_a_stored_pin_is_refused(reads, states, pinned, pin):
+    """A pin moves only by REBASE, whatever the instance reads now (round 2 ruling)."""
     with pytest.raises(v.UseRebase, match="rebase"):
         v.check_switch(reads=reads, states=states, pinned=pinned, to=P, pin=pin)
+
+
+def test_two_switches_cannot_move_a_pin_through_live():
+    """PINNED v1, then LIVE (the pin stays 1), then PINNED v2: the second switch is refused."""
+    v.check_switch(reads=P, states=P, pinned=1, to=L, pin=None)
+    with pytest.raises(v.UseRebase):
+        v.check_switch(reads=L, states=L, pinned=1, to=P, pin=2)
+
+
+def test_two_switches_cannot_move_the_pin_of_an_instance_inheriting_a_pinned_campaign():
+    """Inheriting a PINNED campaign at pin 1, then LIVE, then PINNED v2: refused."""
+    v.check_switch(reads=P, states=None, pinned=1, to=L, pin=None)
+    with pytest.raises(v.UseRebase):
+        v.check_switch(reads=L, states=L, pinned=1, to=P, pin=2)
+    with pytest.raises(v.UseRebase):
+        v.check_switch(reads=P, states=None, pinned=1, to=P, pin=2)
 
 
 @pytest.mark.parametrize("reads, states, pinned, to, pin", [

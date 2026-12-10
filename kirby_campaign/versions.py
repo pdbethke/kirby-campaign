@@ -168,8 +168,9 @@ def base_version_to_read(mode: InheritanceMode, *, latest: int, pinned: int | No
 #
 # WHERE THE PIN LIVES. An instance stores one pin: the base version it reads
 # whenever its mode (``mode_of``) is PINNED, whether it states PINNED itself or
-# inherits a PINNED campaign's. Only two acts write it: a switch of the
-# instance to PINNED (which states the pin) and a rebase. A switch to LIVE or
+# inherits a PINNED campaign's. A switch of the instance to PINNED (which
+# states the pin) sets it when none is stored and may only restate it
+# otherwise; only a rebase moves it (``check_switch``). A switch to LIVE or
 # back to inheriting states no pin and leaves the stored one as it is, so an
 # inheriting instance of a PINNED campaign keeps reading the release it was
 # pinned to. A campaign has a mode and no pin.
@@ -219,7 +220,8 @@ def require_pin_when_pinned(mode: InheritanceMode, pinned: int | None) -> None:
     ``pinned`` can be read: PINNED with no pin raises ``PinRequired``. A LIVE
     read ignores a stored pin."""
     if not isinstance(mode, InheritanceMode):
-        raise ValueError(f"require_pin_when_pinned: mode {mode!r} is not an InheritanceMode")  # noqa: TRY004
+        raise ValueError(  # noqa: TRY004
+            f"require_pin_when_pinned: mode {mode!r} is not an InheritanceMode")
     if mode is InheritanceMode.PINNED and pinned is None:
         raise PinRequired("a PINNED instance has no pinned base version")
 
@@ -254,11 +256,13 @@ def check_switch(*, reads: InheritanceMode, states: InheritanceMode | None,
                  pinned: int | None, to: InheritanceMode | None, pin: int | None) -> None:
     """A switch of an instance that reads ``reads`` (``mode_of``), states ``states`` and stores
     pin ``pinned``, to ``to`` with ``pin``. The pin must suit ``to`` (``check_pin``); a switch
-    to where the instance stands is refused (``SwitchUnchanged``); and a switch to PINNED of an
-    instance that already reads PINNED may not move its pin (``UseRebase``): otherwise an AI GM
-    could move a pin as a SWITCH_MODE act past a policy that gates REBASE. Stating the PINNED it
-    inherits, with the same pin, moves nothing and is allowed; so is pinning an instance that
-    inherits PINNED with no pin (it reads nothing yet, and a rebase needs a pin to move from)."""
+    to where the instance stands is refused (``SwitchUnchanged``); and a pin moves only by
+    REBASE: a switch to PINNED that states a pin other than the stored one is refused
+    (``UseRebase``) whatever the instance reads now. Otherwise an AI GM could move a pin with
+    SWITCH_MODE acts past a policy that gates REBASE, in one switch or in two (PINNED v1, LIVE,
+    PINNED v2). A switch to PINNED that restates the stored pin, or states one when none is
+    stored (the instance reads nothing pinned yet, and a rebase needs a pin to move from), is
+    allowed."""
     if not isinstance(reads, InheritanceMode):
         raise ValueError(f"check_switch: reads {reads!r} is not an InheritanceMode")  # noqa: TRY004
     check_pin(to, pin)
@@ -266,10 +270,10 @@ def check_switch(*, reads: InheritanceMode, states: InheritanceMode | None,
         said = "inherit the campaign's mode" if to is None else to.name
         raise SwitchUnchanged(f"check_switch: the instance already states {said}"
                               + (f" pinned to base version {pin}" if pin is not None else ""))
-    if (to is InheritanceMode.PINNED and reads is InheritanceMode.PINNED
-            and pinned is not None and pin != pinned):
-        raise UseRebase(f"check_switch: the instance already reads PINNED base version "
-                        f"{pinned}: use rebase to move it to base version {pin}")
+    if to is InheritanceMode.PINNED and pinned is not None and pin != pinned:
+        raise UseRebase(f"check_switch: the instance's stored pin is base version {pinned}: "
+                        f"switch to PINNED at {pinned}, then use rebase to move it to base "
+                        f"version {pin}")
 
 
 def check_campaign_switch(*, current: InheritanceMode, to: InheritanceMode) -> None:
