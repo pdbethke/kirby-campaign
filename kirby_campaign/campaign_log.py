@@ -1,0 +1,350 @@
+"""The campaign log's rules: event kinds, wire format, timing, who must ask.
+
+Spec 2026-11-24 section 4b. The log is the campaign's append-only record of
+everything that changes a character, the rules or the table. The EVENTS are
+defined here, beside the living world's own events; a service only stores
+them (one row per event, payload = ``to_wire``) and never defines one.
+
+WHY A REGISTRY BUILT FROM THE CLASSES. Each event class declares its own
+``kind`` and ``format_version``; subclassing ``CampaignEvent`` registers it.
+A hand-kept string table would drift from the classes; this cannot, and a
+duplicate kind fails at import. A stored row is read back with the pair
+(kind, format_version) so an old payload keeps its old reader when a class
+changes shape (a new version is a new class registered under the same kind).
+
+NO DEFAULTS. Every field is required, including ``XpOnRegression``: a
+regression says refund or forfeit each time (spec section 8, question 2).
+Ids are campaign-local text ids, never database keys.
+
+WHY THE TIMING IS A TABLE IN CODE. ``when_it_applies`` says whether an event
+that changes a character or the rules waits for the next session or takes
+effect immediately, from the campaign's setting. Records of what happened
+(a submission, XP, a refusal) are never held back.
+"""
+from __future__ import annotations
+
+import types
+import typing
+from dataclasses import dataclass, fields
+from enum import Enum
+from typing import Any, ClassVar
+
+from kirby_campaign._checks import require_text
+from kirby_campaign.versions import InheritanceMode
+
+
+class AppliesAt(Enum):
+    """The campaign setting: when an approved change reaches the table."""
+
+    NEXT_SESSION = "next_session"
+    IMMEDIATELY = "immediately"
+
+
+class Timing(Enum):
+    """When one event takes effect."""
+
+    AT_ONCE = "at_once"
+    NEXT_SESSION = "next_session"
+    IMMEDIATELY = "immediately"
+
+
+class GmAct(Enum):
+    """What a GM may do that the campaign can require a person to approve."""
+
+    AWARD_XP = "award_xp"
+    REFUND_XP = "refund_xp"
+    APPROVE_VERSION = "approve_version"
+    REJECT_VERSION = "reject_version"
+    REGRESS = "regress"
+    REBASE = "rebase"
+    SWITCH_MODE = "switch_mode"
+    APPLY_NOW = "apply_now"
+
+
+class AuthorKind(Enum):
+    PERSON = "person"
+    AI_GM = "ai_gm"
+    SYSTEM = "system"
+
+
+class XpOnRegression(Enum):
+    """The GM's call on each regression: no default (spec section 8.2)."""
+
+    REFUND = "refund"
+    FORFEIT = "forfeit"
+
+
+@dataclass(frozen=True)
+class Author:
+    """Who did it: a Zitadel sub or machine id, and what kind of actor."""
+
+    id: str
+    kind: AuthorKind
+
+    def __post_init__(self) -> None:
+        require_text("Author", id=self.id)
+        if not isinstance(self.kind, AuthorKind):
+            raise ValueError(f"Author: kind {self.kind!r} is not an AuthorKind")  # noqa: TRY004
+
+
+def _positive(owner: str, **values: object) -> None:
+    for name, v in values.items():
+        if not isinstance(v, int) or isinstance(v, bool) or v < 1:
+            raise ValueError(f"{owner}: {name} must be an integer of 1 or more, got {v!r}")
+
+
+_REGISTRY: dict[tuple[str, int], type[CampaignEvent]] = {}
+EVENT_TYPES: list[type[CampaignEvent]] = []
+
+
+class CampaignEvent:
+    """Base of every campaign-log event. Subclasses declare ``kind`` and
+    ``format_version`` and are registered the moment they are defined."""
+
+    kind: ClassVar[str]
+    format_version: ClassVar[int]
+
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        super().__init_subclass__(**kwargs)
+        key = (cls.kind, cls.format_version)
+        if key in _REGISTRY:
+            raise ValueError(
+                f"campaign event kind {cls.kind!r} version {cls.format_version} "
+                f"is already registered by {_REGISTRY[key].__name__}")
+        _REGISTRY[key] = cls
+        EVENT_TYPES.append(cls)
+
+
+@dataclass(frozen=True)
+class VersionSubmitted(CampaignEvent):
+    """A player submitted a build as a draft version. ``xp_cost`` comes from
+    kirby-cost; any int is allowed (a revision can cost less than before)."""
+
+    kind: ClassVar[str] = "version_submitted"
+    format_version: ClassVar[int] = 1
+    instance_id: str
+    version_number: int
+    xp_cost: int
+
+    def __post_init__(self) -> None:
+        require_text("VersionSubmitted", instance_id=self.instance_id)
+        _positive("VersionSubmitted", version_number=self.version_number)
+        if not isinstance(self.xp_cost, int) or isinstance(self.xp_cost, bool):
+            raise ValueError(f"VersionSubmitted: xp_cost must be an int, got {self.xp_cost!r}")  # noqa: TRY004
+
+
+@dataclass(frozen=True)
+class VersionApproved(CampaignEvent):
+    kind: ClassVar[str] = "version_approved"
+    format_version: ClassVar[int] = 1
+    instance_id: str
+    version_number: int
+    base_version: int
+
+    def __post_init__(self) -> None:
+        require_text("VersionApproved", instance_id=self.instance_id)
+        _positive("VersionApproved", version_number=self.version_number,
+                  base_version=self.base_version)
+
+
+@dataclass(frozen=True)
+class VersionRejected(CampaignEvent):
+    kind: ClassVar[str] = "version_rejected"
+    format_version: ClassVar[int] = 1
+    instance_id: str
+    version_number: int
+    reason: str
+
+    def __post_init__(self) -> None:
+        require_text("VersionRejected", instance_id=self.instance_id, reason=self.reason)
+        _positive("VersionRejected", version_number=self.version_number)
+
+
+@dataclass(frozen=True)
+class VersionRegressed(CampaignEvent):
+    """An earlier version was republished. ``xp`` is required: refund or forfeit."""
+
+    kind: ClassVar[str] = "version_regressed"
+    format_version: ClassVar[int] = 1
+    instance_id: str
+    republished_number: int
+    xp: XpOnRegression
+
+    def __post_init__(self) -> None:
+        require_text("VersionRegressed", instance_id=self.instance_id)
+        _positive("VersionRegressed", republished_number=self.republished_number)
+        if not isinstance(self.xp, XpOnRegression):
+            raise ValueError(f"VersionRegressed: xp {self.xp!r} is not an XpOnRegression")  # noqa: TRY004
+
+
+@dataclass(frozen=True)
+class XpAwarded(CampaignEvent):
+    kind: ClassVar[str] = "xp_awarded"
+    format_version: ClassVar[int] = 1
+    instance_id: str
+    amount: int
+    reason: str
+
+    def __post_init__(self) -> None:
+        require_text("XpAwarded", instance_id=self.instance_id, reason=self.reason)
+        _positive("XpAwarded", amount=self.amount)
+
+
+@dataclass(frozen=True)
+class XpRefunded(CampaignEvent):
+    kind: ClassVar[str] = "xp_refunded"
+    format_version: ClassVar[int] = 1
+    instance_id: str
+    amount: int
+    reason: str
+
+    def __post_init__(self) -> None:
+        require_text("XpRefunded", instance_id=self.instance_id, reason=self.reason)
+        _positive("XpRefunded", amount=self.amount)
+
+
+@dataclass(frozen=True)
+class Rebased(CampaignEvent):
+    kind: ClassVar[str] = "rebased"
+    format_version: ClassVar[int] = 1
+    instance_id: str
+    from_base_version: int
+    to_base_version: int
+
+    def __post_init__(self) -> None:
+        require_text("Rebased", instance_id=self.instance_id)
+        _positive("Rebased", from_base_version=self.from_base_version,
+                  to_base_version=self.to_base_version)
+
+
+@dataclass(frozen=True)
+class ModeSwitched(CampaignEvent):
+    """``instance_id`` None is the campaign's own mode (and then ``to`` is
+    required: a campaign always has one); ``to`` None sends an instance back
+    to inheriting the campaign's."""
+
+    kind: ClassVar[str] = "mode_switched"
+    format_version: ClassVar[int] = 1
+    instance_id: str | None
+    to: InheritanceMode | None
+
+    def __post_init__(self) -> None:
+        if self.instance_id is not None:
+            require_text("ModeSwitched", instance_id=self.instance_id)
+        if self.to is not None and not isinstance(self.to, InheritanceMode):
+            raise ValueError(f"ModeSwitched: to {self.to!r} is not an InheritanceMode")
+        if self.instance_id is None and self.to is None:
+            raise ValueError("ModeSwitched: the campaign's mode needs a value (to is required)")
+
+
+@dataclass(frozen=True)
+class ChangeAppliedNow(CampaignEvent):
+    kind: ClassVar[str] = "change_applied_now"
+    format_version: ClassVar[int] = 1
+    entry_sequence: int
+
+    def __post_init__(self) -> None:
+        _positive("ChangeAppliedNow", entry_sequence=self.entry_sequence)
+
+
+@dataclass(frozen=True)
+class AiGmActApproved(CampaignEvent):
+    kind: ClassVar[str] = "ai_gm_act_approved"
+    format_version: ClassVar[int] = 1
+    entry_sequence: int
+
+    def __post_init__(self) -> None:
+        _positive("AiGmActApproved", entry_sequence=self.entry_sequence)
+
+
+@dataclass(frozen=True)
+class AiGmActRefused(CampaignEvent):
+    kind: ClassVar[str] = "ai_gm_act_refused"
+    format_version: ClassVar[int] = 1
+    entry_sequence: int
+    reason: str
+
+    def __post_init__(self) -> None:
+        _positive("AiGmActRefused", entry_sequence=self.entry_sequence)
+        require_text("AiGmActRefused", reason=self.reason)
+
+
+# ---- wire format -----------------------------------------------------------
+
+def _enum_of(hint: Any) -> type[Enum] | None:
+    """The Enum a field hint names (``E`` or ``E | None``), else None."""
+    args = typing.get_args(hint) if isinstance(hint, types.UnionType) else (hint,)
+    for a in args:
+        if isinstance(a, type) and issubclass(a, Enum):
+            return a
+    return None
+
+
+def to_wire(event: CampaignEvent) -> dict[str, Any]:
+    """The event's JSON-safe payload: enums by value, ints and strs as they are."""
+    out: dict[str, Any] = {}
+    for f in fields(event):  # type: ignore[arg-type]
+        v = getattr(event, f.name)
+        out[f.name] = v.value if isinstance(v, Enum) else v
+    return out
+
+
+def from_wire(kind: str, format_version: int, payload: dict[str, Any]) -> CampaignEvent:
+    """Rebuild an event exactly. Unknown kind/version, a missing or an extra
+    field all raise ValueError naming what was wrong."""
+    cls = _REGISTRY.get((kind, format_version))
+    if cls is None:
+        raise ValueError(f"unknown campaign event kind {kind!r} format_version {format_version!r}")
+    hints = typing.get_type_hints(cls)
+    names = [f.name for f in fields(cls)]
+    missing = [n for n in names if n not in payload]
+    extra = [k for k in payload if k not in names]
+    if missing or extra:
+        raise ValueError(f"{kind} v{format_version}: missing {missing}, unexpected {extra}")
+    values: dict[str, Any] = {}
+    for n in names:
+        raw = payload[n]
+        enum = _enum_of(hints[n])
+        values[n] = enum(raw) if enum is not None and raw is not None else raw
+    return cls(**values)
+
+
+# ---- timing and approval ---------------------------------------------------
+
+#: Events that change a character or the rules follow the campaign's setting.
+_FOLLOWS_SETTING = frozenset({VersionApproved, VersionRegressed, Rebased, ModeSwitched})
+
+_ACTS: dict[type[CampaignEvent], GmAct | None] = {
+    VersionSubmitted: None,
+    VersionApproved: GmAct.APPROVE_VERSION,
+    VersionRejected: GmAct.REJECT_VERSION,
+    VersionRegressed: GmAct.REGRESS,
+    XpAwarded: GmAct.AWARD_XP,
+    XpRefunded: GmAct.REFUND_XP,
+    Rebased: GmAct.REBASE,
+    ModeSwitched: GmAct.SWITCH_MODE,
+    ChangeAppliedNow: GmAct.APPLY_NOW,
+    AiGmActApproved: None,
+    AiGmActRefused: None,
+}
+_missing = [t.__name__ for t in EVENT_TYPES if t not in _ACTS]
+if _missing:  # a new kind must say which GM act it is (or None)
+    raise ValueError(f"campaign events without an act_of entry: {_missing}")
+
+
+def when_it_applies(event: CampaignEvent, setting: AppliesAt) -> Timing:
+    if not isinstance(setting, AppliesAt):
+        raise ValueError(f"when_it_applies: setting {setting!r} is not an AppliesAt")  # noqa: TRY004
+    if type(event) in _FOLLOWS_SETTING:
+        return Timing.NEXT_SESSION if setting is AppliesAt.NEXT_SESSION else Timing.IMMEDIATELY
+    return Timing.AT_ONCE
+
+
+def act_of(event: CampaignEvent) -> GmAct | None:
+    """The GM act this event records, or None when it is not a GM act."""
+    return _ACTS[type(event)]
+
+
+def needs_person(author: Author, act: GmAct | None, policy: frozenset[GmAct]) -> bool:
+    """True only for an AI GM author whose act the campaign says a person must approve."""
+    return author.kind is AuthorKind.AI_GM and act is not None and act in policy
