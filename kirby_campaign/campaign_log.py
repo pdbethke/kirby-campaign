@@ -311,8 +311,22 @@ def from_wire(kind: str, format_version: int, payload: dict[str, Any]) -> Campai
 
 # ---- timing and approval ---------------------------------------------------
 
-#: Events that change a character or the rules follow the campaign's setting.
-_FOLLOWS_SETTING = frozenset({VersionApproved, VersionRegressed, Rebased, ModeSwitched})
+#: Per kind: True = changes a character or the rules, so it follows the
+#: campaign's AppliesAt setting; False = a record of what happened, AT_ONCE.
+#: Explicit for every class: a new kind without an entry fails at import.
+_FOLLOWS_SETTING: dict[type[CampaignEvent], bool] = {
+    VersionSubmitted: False,
+    VersionApproved: True,
+    VersionRejected: False,
+    VersionRegressed: True,
+    XpAwarded: False,
+    XpRefunded: False,
+    Rebased: True,
+    ModeSwitched: True,
+    ChangeAppliedNow: False,
+    AiGmActApproved: False,
+    AiGmActRefused: False,
+}
 
 _ACTS: dict[type[CampaignEvent], GmAct | None] = {
     VersionSubmitted: None,
@@ -327,22 +341,36 @@ _ACTS: dict[type[CampaignEvent], GmAct | None] = {
     AiGmActApproved: None,
     AiGmActRefused: None,
 }
-_missing = [t.__name__ for t in EVENT_TYPES if t not in _ACTS]
-if _missing:  # a new kind must say which GM act it is (or None)
-    raise ValueError(f"campaign events without an act_of entry: {_missing}")
+
+def _check_covered(types_: list[type[CampaignEvent]], acts: dict, timing: dict) -> None:
+    """Every registered event class needs an act_of entry and a timing entry."""
+    for table, what in ((acts, "act_of"), (timing, "timing")):
+        missing = [t.__name__ for t in types_ if t not in table]
+        if missing:
+            raise ValueError(f"campaign events without a {what} entry: {missing}")
+
+
+_check_covered(EVENT_TYPES, _ACTS, _FOLLOWS_SETTING)
 
 
 def when_it_applies(event: CampaignEvent, setting: AppliesAt) -> Timing:
     if not isinstance(setting, AppliesAt):
         raise ValueError(f"when_it_applies: setting {setting!r} is not an AppliesAt")  # noqa: TRY004
-    if type(event) in _FOLLOWS_SETTING:
-        return Timing.NEXT_SESSION if setting is AppliesAt.NEXT_SESSION else Timing.IMMEDIATELY
-    return Timing.AT_ONCE
+    try:
+        follows = _FOLLOWS_SETTING[type(event)]
+    except KeyError:
+        raise ValueError(f"when_it_applies: {type(event).__name__} has no timing entry") from None
+    if not follows:
+        return Timing.AT_ONCE
+    return Timing.NEXT_SESSION if setting is AppliesAt.NEXT_SESSION else Timing.IMMEDIATELY
 
 
 def act_of(event: CampaignEvent) -> GmAct | None:
     """The GM act this event records, or None when it is not a GM act."""
-    return _ACTS[type(event)]
+    try:
+        return _ACTS[type(event)]
+    except KeyError:
+        raise ValueError(f"act_of: {type(event).__name__} has no act entry") from None
 
 
 def needs_person(author: Author, act: GmAct | None, policy: frozenset[GmAct]) -> bool:

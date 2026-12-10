@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 
 import pytest
 
@@ -67,7 +68,6 @@ TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
 @pytest.mark.parametrize("event", SAMPLES, ids=repr)
 def test_round_trip(event):
     wire = to_wire(event)
-    import json
     assert json.loads(json.dumps(wire)) == wire
     assert from_wire(event.kind, event.format_version, wire) == event
 
@@ -168,3 +168,24 @@ def test_needs_person():
     assert needs_person(system, GmAct.APPROVE_VERSION, policy) is False
     with pytest.raises(ValueError, match="id"):
         Author("", AuthorKind.PERSON)
+
+
+def test_coverage_check_refuses_an_event_without_a_timing_entry():
+    class Fresh(cl.CampaignEvent):
+        kind = "fresh_unmapped_for_test"
+        format_version = 1
+    try:
+        with pytest.raises(ValueError, match="Fresh.*timing"):
+            cl._check_covered(cl.EVENT_TYPES, {**cl._ACTS, Fresh: None}, cl._FOLLOWS_SETTING)
+    finally:
+        cl.EVENT_TYPES.remove(Fresh)
+        del cl._REGISTRY[(Fresh.kind, 1)]
+    cl._check_covered(cl.EVENT_TYPES, cl._ACTS, cl._FOLLOWS_SETTING)
+
+
+def test_unmapped_event_type_raises_instead_of_defaulting():
+    @dataclasses.dataclass(frozen=True)
+    class Stray:
+        pass
+    with pytest.raises(ValueError, match="Stray"):
+        when_it_applies(Stray(), AppliesAt.IMMEDIATELY)  # type: ignore[arg-type]
