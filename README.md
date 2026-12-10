@@ -91,6 +91,56 @@ happening event changes, for the caller to apply; the package applies nothing.
 Run `examples/a_year_of_history.py`. Design: kirby
 `docs/superpowers/specs/2026-11-21-scheduled-history-design.md`.
 
+## The campaign log (`kirby_campaign.campaign_log`)
+
+Spec 2026-11-24 section 4b. The log is a campaign's append-only record of everything that changes a
+character, the rules or the table. The events are defined here and a service only stores them (one row per
+event, payload = `to_wire`).
+
+- **Events.** Each class declares its `kind` and `format_version`; subclassing `CampaignEvent` registers it
+  (a hand-kept table would drift, and a duplicate kind fails at import). `VersionSubmitted`,
+  `VersionApproved`, `VersionRejected`, `VersionRegressed`, `XpAwarded`, `XpRefunded`, `Rebased`,
+  `ModeSwitched`, `ChangeAppliedNow`, `AiGmActApproved`, `AiGmActRefused`. No defaults: a regression names
+  `XpOnRegression.REFUND` or `FORFEIT` every time. `to_wire` / `from_wire(kind, format_version, payload)`
+  round-trip them; an unknown kind or version raises naming both.
+- **Timing.** `when_it_applies(event, setting)` with `AppliesAt` (`NEXT_SESSION`, `IMMEDIATELY`) returns a
+  `Timing` (`AT_ONCE`, `NEXT_SESSION`, `IMMEDIATELY`). Events that change a character or the rules follow the
+  setting; records of what happened are `AT_ONCE`. The table is explicit, so an event class without an entry
+  fails at import.
+- **Who must ask.** `acts_of(event)` returns the `GmAct`s the event records (a refunding regression records
+  REGRESS and REFUND_XP); `needs_person(author, acts, policy)` is true only for an `AI_GM` author when any act
+  is in the campaign's policy.
+- **Does an entry take effect now.** `takes_effect(timing, needs_person=, approved=, trigger=)` with
+  `Trigger` (`APPENDED`, `SESSION_STARTED`, `APPLY_NOW`, `PERSON_APPROVED`): while a needed approval is
+  outstanding nothing makes an entry take effect; a person's approval lifts only that gate, so an approved
+  NEXT_SESSION entry still waits for the session; the GM's apply-now overrides the timing. The one pure rule,
+  so a service holds none.
+
+## Versions (`kirby_campaign.versions`)
+
+Spec 2026-11-24 section 4. An instance's changes are versions, in djangocms-versioning's states plus one:
+`VersionState` `DRAFT`, `PUBLISHED`, `ARCHIVED`, `REJECTED`.
+
+- **Transitions.** `TRANSITIONS` is an explicit table: draft to published (approve) or rejected (reject),
+  published to archived (supersede), archived to published (regress). `next_state` refuses every other pair by
+  name. `APPROVED_STATES` (published and archived) is derived from the table, and is what a service's CHECK
+  and its "approved" reads come from; `is_approved` reads it.
+- **Mode.** `InheritanceMode` `LIVE` or `PINNED`; `mode_of(campaign, instance)` is the instance's own mode,
+  else the campaign's (COALESCE). `base_version_to_read(mode, latest=, pinned=)` is the base version a read
+  uses.
+- **Pins.** An instance stores one pin, read whenever its mode is PINNED. `check_pin` says which switches
+  state one; `check_rebase` moves a PINNED instance's pin to another version; `check_switch` allows a switch
+  to PINNED only at the version the instance reads now (it freezes it) and refuses any other as `UseRebase`:
+  a pin moves only by rebase. `check_campaign_switch` refuses a campaign switch to the mode it already has.
+  An instance that reads nothing (PINNED with no pin) may be pinned at any stated version.
+- **XP.** `xp_spent(blended_cost=, base_cost=)` is a version's cost over its base and may be negative.
+  `check_xp(spent=, awarded=, already_spent=, forfeited=)` refuses a draft that spends more than
+  `awarded - already_spent - forfeited` (`NotEnoughXp`); the caller passes the draft's cost less the
+  published cost as `spent`, so the published cost is not counted twice. A negative `awarded` or
+  `already_spent` is accepted (a sell-back); a negative `forfeited` is refused.
+
+Both modules are pure: no I/O, no database; the campaign service supplies the numbers and stores the rows.
+
 ## A note on content
 
 The **shape** here is publishable. The **teams** are not.
