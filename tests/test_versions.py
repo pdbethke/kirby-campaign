@@ -36,8 +36,8 @@ def test_every_pair_is_legal_or_refused_by_name(state, act):
     else:
         with pytest.raises(VersionStateError) as e:
             next_state(state, act)
-        assert state.name in str(e.value)
-        assert act.name in str(e.value)
+        assert f"{state.name!r}" in str(e.value)
+        assert f"{act.name!r}" in str(e.value)
 
 
 def test_the_table_is_exactly_the_four_legal_transitions():
@@ -106,3 +106,27 @@ def test_base_version_pinned_reads_pin():
 def test_base_version_pinned_without_pin_is_refused_by_name():
     with pytest.raises(ValueError, match="PINNED"):
         base_version_to_read(InheritanceMode.PINNED, latest=7, pinned=None)
+
+
+@pytest.mark.parametrize("bad", [1.5, "3", None, True])
+def test_xp_spent_refuses_non_int(bad):
+    with pytest.raises(ValueError, match="blended_cost"):
+        xp_spent(blended_cost=bad, base_cost=1)
+    with pytest.raises(ValueError, match="base_cost"):
+        xp_spent(blended_cost=1, base_cost=bad)
+
+
+@pytest.mark.parametrize("bad", [1.5, "3", None, True])
+@pytest.mark.parametrize("field", ["spent", "awarded", "already_spent"])
+def test_check_xp_refuses_non_int(field, bad):
+    kw = {"spent": 1, "awarded": 5, "already_spent": 0}
+    kw[field] = bad
+    with pytest.raises(ValueError, match=field):
+        check_xp(**kw)
+
+
+def test_check_xp_p7_total_spend_over_base_must_not_exceed_awarded():
+    # published costs 40 over base, draft costs 60: delta 20, awarded 60.
+    check_xp(spent=60 - 40, awarded=60, already_spent=40)
+    with pytest.raises(NotEnoughXp):
+        check_xp(spent=61 - 40, awarded=60, already_spent=40)

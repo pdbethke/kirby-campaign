@@ -8,12 +8,15 @@ WHY AN EXPLICIT TRANSITION TABLE. Four moves are legal; every other
 (state, act) pair is refused by name rather than falling through to a
 default, so a new state or act cannot silently gain a move.
 
-XP SPENT. A version's cost is the blended build's cost minus its base's;
-what is spent is that difference. It may be negative (a version that removes
-points). Whether a draft may be approved is a comparison against what the
-instance has been awarded, left to ``check_xp``; the caller passes the
-version's total spend over the base as ``spent`` and the published
-version's cost as ``already_spent``.
+XP SPENT. A version's cost is the blended build's cost minus its base's
+(``xp_spent``); it may be negative (a version that removes points). A draft
+is approvable iff its total spend over the base is at most what the instance
+has been awarded. ``check_xp`` takes that as a delta: the caller passes
+``spent`` = draft.xp_cost - published.xp_cost (0 if nothing is published) and
+``already_spent`` = the xp_cost of the instance's currently published version
+(0 if none). Then ``spent <= awarded - already_spent`` is exactly
+``draft.xp_cost <= awarded``; passing the draft's whole cost as ``spent``
+would count the published cost twice.
 
 PURE: no I/O and no database; a service supplies the numbers.
 """
@@ -67,6 +70,8 @@ TRANSITIONS = MappingProxyType({
 
 
 def next_state(state: VersionState, act: VersionAct) -> VersionState:
+    """The state a version moves to when ``act`` is taken in ``state``; any
+    pair not in ``TRANSITIONS`` raises ``VersionStateError`` naming both."""
     try:
         return TRANSITIONS[(state, act)]
     except (KeyError, TypeError):
@@ -86,11 +91,29 @@ def mode_of(campaign: InheritanceMode, instance: InheritanceMode | None) -> Inhe
     return campaign if instance is None else instance
 
 
+def _require_int(owner: str, **values: object) -> None:
+    for name, value in values.items():
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise ValueError(f"{owner}: {name} must be an int, got {value!r}")  # noqa: TRY004
+
+
 def xp_spent(*, blended_cost: int, base_cost: int) -> int:
+    """XP a version spends over its base: blended cost minus base cost (may be negative)."""
+    _require_int("xp_spent", blended_cost=blended_cost, base_cost=base_cost)
     return blended_cost - base_cost
 
 
 def check_xp(*, spent: int, awarded: int, already_spent: int) -> None:
+    """Refuse a version that spends more than is available.
+
+    ``spent`` is the draft's delta, draft.xp_cost - published.xp_cost (0 if
+    none published; may be negative). ``awarded`` is the instance's awarded
+    XP total. ``already_spent`` is the xp_cost of the currently published
+    version (0 if none). available = awarded - already_spent; raises
+    ``NotEnoughXp(spent, available)`` when spent > available, i.e. a draft is
+    approvable iff its total spend over the base is at most ``awarded``.
+    """
+    _require_int("check_xp", spent=spent, awarded=awarded, already_spent=already_spent)
     if awarded < 0 or already_spent < 0:
         raise ValueError(
             f"check_xp: awarded ({awarded}) and already_spent ({already_spent}) may not be negative",
