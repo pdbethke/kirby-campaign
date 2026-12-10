@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import dataclasses
+import itertools
 import json
 
 import pytest
@@ -25,7 +26,7 @@ from kirby_campaign.campaign_log import (
     XpAwarded,
     XpOnRegression,
     XpRefunded,
-    act_of,
+    acts_of,
     from_wire,
     needs_person,
     to_wire,
@@ -142,18 +143,37 @@ def test_validation():
     assert VersionSubmitted("i", 1, -3).xp_cost == -3  # a refunding edit
 
 
-def test_act_of():
-    assert act_of(VersionApproved("i", 1, 1)) is GmAct.APPROVE_VERSION
-    assert act_of(VersionRejected("i", 1, "r")) is GmAct.REJECT_VERSION
-    assert act_of(VersionRegressed("i", 1, XpOnRegression.REFUND)) is GmAct.REGRESS
-    assert act_of(XpAwarded("i", 1, "r")) is GmAct.AWARD_XP
-    assert act_of(XpRefunded("i", 1, "r")) is GmAct.REFUND_XP
-    assert act_of(Rebased("i", 1, 2)) is GmAct.REBASE
-    assert act_of(ModeSwitched(None, InheritanceMode.LIVE)) is GmAct.SWITCH_MODE
-    assert act_of(ChangeAppliedNow(1)) is GmAct.APPLY_NOW
-    assert act_of(VersionSubmitted("i", 1, 1)) is None
-    assert act_of(AiGmActApproved(1)) is None
-    assert act_of(AiGmActRefused(1, "r")) is None
+def test_acts_of():
+    G = GmAct
+    assert acts_of(VersionApproved("i", 1, 1)) == {G.APPROVE_VERSION}
+    assert acts_of(VersionRejected("i", 1, "r")) == {G.REJECT_VERSION}
+    assert acts_of(VersionRegressed("i", 1, XpOnRegression.REFUND)) == {G.REGRESS, G.REFUND_XP}
+    assert acts_of(VersionRegressed("i", 1, XpOnRegression.FORFEIT)) == {G.REGRESS}
+    assert acts_of(XpAwarded("i", 1, "r")) == {G.AWARD_XP}
+    assert acts_of(XpRefunded("i", 1, "r")) == {G.REFUND_XP}
+    assert acts_of(Rebased("i", 1, 2)) == {G.REBASE}
+    assert acts_of(ModeSwitched(None, InheritanceMode.LIVE)) == {G.SWITCH_MODE}
+    assert acts_of(ChangeAppliedNow(1)) == {G.APPLY_NOW}
+    assert acts_of(VersionSubmitted("i", 1, 1)) == frozenset()
+    assert acts_of(AiGmActApproved(1)) == frozenset()
+    assert acts_of(AiGmActRefused(1, "r")) == frozenset()
+    assert isinstance(acts_of(XpAwarded("i", 1, "r")), frozenset)
+
+
+def test_every_regression_choice_has_an_acts_entry():
+    """The XP choice's acts are an explicit table: a new XpOnRegression member without an entry
+    fails at import, not by a default."""
+    assert set(cl._REGRESSION_ACTS) == set(XpOnRegression)
+    with pytest.raises(ValueError, match="XpOnRegression"):
+        cl._check_regression_acts({XpOnRegression.REFUND: frozenset()})
+
+
+def test_acts_of_refuses_an_unmapped_event():
+    @dataclasses.dataclass(frozen=True)
+    class Stray:
+        pass
+    with pytest.raises(ValueError, match="Stray"):
+        acts_of(Stray())  # type: ignore[arg-type]
 
 
 def test_needs_person():
@@ -161,13 +181,36 @@ def test_needs_person():
     person = Author("sub-1", AuthorKind.PERSON)
     ai = Author("ai-1", AuthorKind.AI_GM)
     system = Author("sys", AuthorKind.SYSTEM)
-    assert needs_person(ai, GmAct.APPROVE_VERSION, policy) is True
-    assert needs_person(ai, GmAct.AWARD_XP, policy) is False
-    assert needs_person(ai, None, policy) is False
-    assert needs_person(person, GmAct.APPROVE_VERSION, policy) is False
-    assert needs_person(system, GmAct.APPROVE_VERSION, policy) is False
+    assert needs_person(ai, frozenset({GmAct.APPROVE_VERSION}), policy) is True
+    assert needs_person(ai, frozenset({GmAct.AWARD_XP}), policy) is False
+    assert needs_person(ai, frozenset(), policy) is False
+    assert needs_person(person, frozenset({GmAct.APPROVE_VERSION}), policy) is False
+    assert needs_person(system, frozenset({GmAct.APPROVE_VERSION}), policy) is False
     with pytest.raises(ValueError, match="id"):
         Author("", AuthorKind.PERSON)
+
+
+def test_needs_person_refuses_a_single_act():
+    ai = Author("ai-1", AuthorKind.AI_GM)
+    with pytest.raises(ValueError, match="frozenset"):
+        needs_person(ai, GmAct.REGRESS, frozenset({GmAct.REGRESS}))  # type: ignore[arg-type]
+
+
+_POLICIES = [frozenset(c) for n in range(3)
+             for c in itertools.combinations((GmAct.REGRESS, GmAct.REFUND_XP), n)]
+
+
+@pytest.mark.parametrize("xp", list(XpOnRegression), ids=[x.value for x in XpOnRegression])
+@pytest.mark.parametrize("policy", _POLICIES,
+                         ids=lambda p: "+".join(sorted(a.value for a in p)) or "none")
+@pytest.mark.parametrize("kind", list(AuthorKind), ids=[k.value for k in AuthorKind])
+def test_a_regression_needs_a_person_when_any_of_its_acts_is_on_the_policy(xp, policy, kind):
+    """A refunding regression is two GM acts (regress, refund XP): an AI GM's waits for a person
+    when the policy names EITHER; a forfeiting one is only the regression."""
+    event = VersionRegressed("i", 1, xp)
+    acts = {GmAct.REGRESS} | ({GmAct.REFUND_XP} if xp is XpOnRegression.REFUND else set())
+    expected = kind is AuthorKind.AI_GM and bool(acts & policy)
+    assert needs_person(Author("x", kind), acts_of(event), policy) is expected
 
 
 def test_coverage_check_refuses_an_event_without_a_timing_entry():
@@ -176,7 +219,7 @@ def test_coverage_check_refuses_an_event_without_a_timing_entry():
         format_version = 1
     try:
         with pytest.raises(ValueError, match="timing entry.*Fresh"):
-            cl._check_covered(cl.EVENT_TYPES, {**cl._ACTS, Fresh: None}, cl._FOLLOWS_SETTING)
+            cl._check_covered(cl.EVENT_TYPES, {**cl._ACTS, Fresh: frozenset()}, cl._FOLLOWS_SETTING)
     finally:
         cl.EVENT_TYPES.remove(Fresh)
         del cl._REGISTRY[(Fresh.kind, 1)]

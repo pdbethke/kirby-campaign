@@ -328,23 +328,44 @@ _FOLLOWS_SETTING: dict[type[CampaignEvent], bool] = {
     AiGmActRefused: False,
 }
 
-_ACTS: dict[type[CampaignEvent], GmAct | None] = {
-    VersionSubmitted: None,
-    VersionApproved: GmAct.APPROVE_VERSION,
-    VersionRejected: GmAct.REJECT_VERSION,
-    VersionRegressed: GmAct.REGRESS,
-    XpAwarded: GmAct.AWARD_XP,
-    XpRefunded: GmAct.REFUND_XP,
-    Rebased: GmAct.REBASE,
-    ModeSwitched: GmAct.SWITCH_MODE,
-    ChangeAppliedNow: GmAct.APPLY_NOW,
-    AiGmActApproved: None,
-    AiGmActRefused: None,
+#: Per kind: the GM acts its event records (empty: not a GM act). Explicit for every class: a
+#: new kind without an entry fails at import.
+_ACTS: dict[type[CampaignEvent], frozenset[GmAct]] = {
+    VersionSubmitted: frozenset(),
+    VersionApproved: frozenset({GmAct.APPROVE_VERSION}),
+    VersionRejected: frozenset({GmAct.REJECT_VERSION}),
+    VersionRegressed: frozenset({GmAct.REGRESS}),
+    XpAwarded: frozenset({GmAct.AWARD_XP}),
+    XpRefunded: frozenset({GmAct.REFUND_XP}),
+    Rebased: frozenset({GmAct.REBASE}),
+    ModeSwitched: frozenset({GmAct.SWITCH_MODE}),
+    ChangeAppliedNow: frozenset({GmAct.APPLY_NOW}),
+    AiGmActApproved: frozenset(),
+    AiGmActRefused: frozenset(),
 }
 
+#: A regression's XP choice is a GM act of its own: refunding the spent XP is REFUND_XP (spec
+#: section 8.2), so a refunding regression records two acts and a campaign that asks a person
+#: to approve an AI GM's refunds gates it even when regressing alone needs no one. Forfeiting
+#: gives nothing back and adds no act. Explicit for every member: one without an entry fails at
+#: import.
+_REGRESSION_ACTS: dict[XpOnRegression, frozenset[GmAct]] = {
+    XpOnRegression.REFUND: frozenset({GmAct.REFUND_XP}),
+    XpOnRegression.FORFEIT: frozenset(),
+}
+
+
+def _check_regression_acts(table: dict[XpOnRegression, frozenset[GmAct]]) -> None:
+    missing = [m.name for m in XpOnRegression if m not in table]
+    if missing:
+        raise ValueError(f"XpOnRegression members without an acts entry: {missing}")
+
+
+_check_regression_acts(_REGRESSION_ACTS)
+
 def _check_covered(types_: list[type[CampaignEvent]], acts: dict, timing: dict) -> None:
-    """Every registered event class needs an act_of entry and a timing entry."""
-    for table, what in ((acts, "act_of"), (timing, "timing")):
+    """Every registered event class needs an acts entry and a timing entry."""
+    for table, what in ((acts, "acts"), (timing, "timing")):
         missing = [t.__name__ for t in types_ if t not in table]
         if missing:
             raise ValueError(f"campaign events without a {what} entry: {missing}")
@@ -365,17 +386,25 @@ def when_it_applies(event: CampaignEvent, setting: AppliesAt) -> Timing:
     return Timing.NEXT_SESSION if setting is AppliesAt.NEXT_SESSION else Timing.IMMEDIATELY
 
 
-def act_of(event: CampaignEvent) -> GmAct | None:
-    """The GM act this event records, or None when it is not a GM act."""
+def acts_of(event: CampaignEvent) -> frozenset[GmAct]:
+    """The GM acts this event records; empty when it is not a GM act. A regression adds the
+    acts of its XP choice (``_REGRESSION_ACTS``)."""
     try:
-        return _ACTS[type(event)]
+        acts = _ACTS[type(event)]
     except KeyError:
-        raise ValueError(f"act_of: {type(event).__name__} has no act entry") from None
+        raise ValueError(f"acts_of: {type(event).__name__} has no acts entry") from None
+    if isinstance(event, VersionRegressed):
+        acts = acts | _REGRESSION_ACTS[event.xp]
+    return acts
 
 
-def needs_person(author: Author, act: GmAct | None, policy: frozenset[GmAct]) -> bool:
-    """True only for an AI GM author whose act the campaign says a person must approve."""
-    return author.kind is AuthorKind.AI_GM and act is not None and act in policy
+def needs_person(author: Author, acts: frozenset[GmAct], policy: frozenset[GmAct]) -> bool:
+    """True only for an AI GM author when ANY of the acts its event records (``acts_of``) is one
+    the campaign says a person must approve."""
+    if not isinstance(acts, frozenset) or not all(isinstance(a, GmAct) for a in acts):
+        raise ValueError(f"needs_person: acts must be a frozenset of GmAct (acts_of), got "
+                         f"{acts!r}")
+    return author.kind is AuthorKind.AI_GM and bool(acts & policy)
 
 
 # ---- does an entry take effect now -----------------------------------------
