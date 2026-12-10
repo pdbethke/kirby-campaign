@@ -239,3 +239,42 @@ def check_rebase(mode: InheritanceMode, *, pinned: int | None, to: int) -> None:
     require_pin_when_pinned(mode, pinned)
     if to == pinned:
         raise RebaseUnchanged(f"check_rebase: the instance already reads base version {to}")
+
+
+class UseRebase(ValueError):
+    """A switch to PINNED that would move the pin of an instance already reading PINNED: moving
+    a pin is a rebase (its own act, ``GmAct.REBASE``, with its own checks)."""
+
+
+class SwitchUnchanged(ValueError):
+    """A switch to the mode (and pin) the instance or campaign already has."""
+
+
+def check_switch(*, reads: InheritanceMode, states: InheritanceMode | None,
+                 pinned: int | None, to: InheritanceMode | None, pin: int | None) -> None:
+    """A switch of an instance that reads ``reads`` (``mode_of``), states ``states`` and stores
+    pin ``pinned``, to ``to`` with ``pin``. The pin must suit ``to`` (``check_pin``); a switch
+    to where the instance stands is refused (``SwitchUnchanged``); and a switch to PINNED of an
+    instance that already reads PINNED may not move its pin (``UseRebase``): otherwise an AI GM
+    could move a pin as a SWITCH_MODE act past a policy that gates REBASE. Stating the PINNED it
+    inherits, with the same pin, moves nothing and is allowed."""
+    if not isinstance(reads, InheritanceMode):
+        raise ValueError(f"check_switch: reads {reads!r} is not an InheritanceMode")  # noqa: TRY004
+    check_pin(to, pin)
+    if to is states and (to is not InheritanceMode.PINNED or pin == pinned):
+        said = "inherit the campaign's mode" if to is None else to.name
+        raise SwitchUnchanged(f"check_switch: the instance already states {said}"
+                              + (f" pinned to base version {pin}" if pin is not None else ""))
+    if to is InheritanceMode.PINNED and reads is InheritanceMode.PINNED and pin != pinned:
+        raise UseRebase(f"check_switch: the instance already reads PINNED base version "
+                        f"{pinned}: use rebase to move it to base version {pin}")
+
+
+def check_campaign_switch(*, current: InheritanceMode, to: InheritanceMode) -> None:
+    """A campaign's switch from ``current`` to ``to``: refused when it is the same mode."""
+    for name, value in (("current", current), ("to", to)):
+        if not isinstance(value, InheritanceMode):
+            raise ValueError(f"check_campaign_switch: {name} {value!r} is not an "  # noqa: TRY004
+                             "InheritanceMode")
+    if to is current:
+        raise SwitchUnchanged(f"check_campaign_switch: the campaign already reads {to.name}")

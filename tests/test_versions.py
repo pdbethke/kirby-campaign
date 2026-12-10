@@ -261,3 +261,56 @@ def test_check_rebase_refuses_a_target_that_is_not_a_version_number(to):
 
 def test_rebase_errors_are_value_errors():
     assert issubclass(v.NotPinned, ValueError) and issubclass(v.RebaseUnchanged, ValueError)
+
+
+# ---- what a switch may do, given where the instance stands (Task 12 review round 1) -------
+
+P, L = InheritanceMode.PINNED, InheritanceMode.LIVE
+
+
+@pytest.mark.parametrize("reads, states, pinned, to, pin", [
+    (L, None, None, P, 1),      # a live inheriting instance is pinned
+    (L, L, 3, P, 1),            # a LIVE instance is pinned anywhere: it reads no pin now
+    (P, None, 2, P, 2),         # states the PINNED it inherits, same pin: no pin moves
+    (P, P, 2, L, None),
+    (P, P, 2, None, None),
+    (L, None, None, L, None),
+    (P, None, 2, L, None),
+])
+def test_check_switch_allows(reads, states, pinned, to, pin):
+    v.check_switch(reads=reads, states=states, pinned=pinned, to=to, pin=pin)
+
+
+@pytest.mark.parametrize("reads, states, pinned, pin", [
+    (P, P, 2, 3), (P, None, 2, 3)])
+def test_a_switch_to_pinned_of_an_instance_reading_pinned_moving_its_pin_is_refused(
+        reads, states, pinned, pin):
+    with pytest.raises(v.UseRebase, match="rebase"):
+        v.check_switch(reads=reads, states=states, pinned=pinned, to=P, pin=pin)
+
+
+@pytest.mark.parametrize("reads, states, pinned, to, pin", [
+    (P, P, 2, P, 2), (L, L, None, L, None), (L, None, None, None, None),
+    (P, None, 2, None, None)])
+def test_a_switch_to_where_the_instance_stands_is_refused(reads, states, pinned, to, pin):
+    with pytest.raises(v.SwitchUnchanged):
+        v.check_switch(reads=reads, states=states, pinned=pinned, to=to, pin=pin)
+
+
+def test_check_switch_checks_the_pin_first():
+    with pytest.raises(v.PinRequired):
+        v.check_switch(reads=L, states=None, pinned=None, to=P, pin=None)
+    with pytest.raises(v.PinRefused):
+        v.check_switch(reads=L, states=None, pinned=None, to=L, pin=1)
+
+
+def test_check_campaign_switch():
+    v.check_campaign_switch(current=L, to=P)
+    with pytest.raises(v.SwitchUnchanged, match="LIVE"):
+        v.check_campaign_switch(current=L, to=L)
+    with pytest.raises(ValueError, match="to"):
+        v.check_campaign_switch(current=L, to=None)  # type: ignore[arg-type]
+
+
+def test_switch_errors_are_value_errors():
+    assert issubclass(v.UseRebase, ValueError) and issubclass(v.SwitchUnchanged, ValueError)
