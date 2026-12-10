@@ -76,22 +76,50 @@ def test_xp_spent_is_blended_minus_base_and_may_be_negative():
 
 
 def test_check_xp_allows_within_budget():
-    check_xp(spent=50, awarded=100, already_spent=50)  # exactly available
-    check_xp(spent=-20, awarded=0, already_spent=0)
+    check_xp(spent=50, awarded=100, already_spent=50, forfeited=0)  # exactly available
+    check_xp(spent=-20, awarded=0, already_spent=0, forfeited=0)
 
 
 def test_check_xp_refuses_over_budget_with_numbers():
     with pytest.raises(NotEnoughXp) as e:
-        check_xp(spent=51, awarded=100, already_spent=50)
+        check_xp(spent=51, awarded=100, already_spent=50, forfeited=0)
     assert e.value.spent == 51
     assert e.value.available == 50
     assert "51" in str(e.value) and "50" in str(e.value)
 
 
-@pytest.mark.parametrize("kw", [{"awarded": -1, "already_spent": 0}, {"awarded": 0, "already_spent": -1}])
-def test_check_xp_rejects_negative_inputs(kw):
-    with pytest.raises(ValueError, match="negative"):
-        check_xp(spent=0, **kw)
+def test_forfeited_xp_is_not_available():
+    """Spec 8.2: a regression that forfeits loses the XP the abandoned version spent."""
+    check_xp(spent=40, awarded=100, already_spent=50, forfeited=10)
+    with pytest.raises(NotEnoughXp) as e:
+        check_xp(spent=41, awarded=100, already_spent=50, forfeited=10)
+    assert e.value.available == 40
+
+
+def test_forfeited_may_not_be_negative():
+    with pytest.raises(ValueError, match="forfeited"):
+        check_xp(spent=0, awarded=10, already_spent=0, forfeited=-1)
+
+
+def test_check_xp_requires_forfeited():
+    with pytest.raises(TypeError):
+        check_xp(spent=0, awarded=10, already_spent=0)  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("kw", [{"awarded": -1, "already_spent": 0},
+                                {"awarded": 0, "already_spent": -5}])
+def test_check_xp_takes_the_ledgers_honest_numbers(kw):
+    """A sell-back version (cheaper than its base) has a negative xp_cost, and an adjusted
+    ledger can sum below zero: both are numbers, not errors (the GM's approval gates them)."""
+    check_xp(spent=-10, forfeited=0, **kw)
+
+
+def test_a_sell_back_then_a_new_version():
+    # published sells back 5 (xp_cost -5), awarded 0: a draft costing +5 over base spends 10
+    # more than the published one, with 0 - (-5) = 5 available.
+    check_xp(spent=0 - (-5), awarded=0, already_spent=-5, forfeited=0)
+    with pytest.raises(NotEnoughXp):
+        check_xp(spent=6 - (-5), awarded=0, already_spent=-5, forfeited=0)
 
 
 def test_base_version_live_reads_latest():
@@ -117,9 +145,9 @@ def test_xp_spent_refuses_non_int(bad):
 
 
 @pytest.mark.parametrize("bad", [1.5, "3", None, True])
-@pytest.mark.parametrize("field", ["spent", "awarded", "already_spent"])
+@pytest.mark.parametrize("field", ["spent", "awarded", "already_spent", "forfeited"])
 def test_check_xp_refuses_non_int(field, bad):
-    kw = {"spent": 1, "awarded": 5, "already_spent": 0}
+    kw = {"spent": 1, "awarded": 5, "already_spent": 0, "forfeited": 0}
     kw[field] = bad
     with pytest.raises(ValueError, match=field):
         check_xp(**kw)
@@ -127,9 +155,9 @@ def test_check_xp_refuses_non_int(field, bad):
 
 def test_check_xp_p7_total_spend_over_base_must_not_exceed_awarded():
     # published costs 40 over base, draft costs 60: delta 20, awarded 60.
-    check_xp(spent=60 - 40, awarded=60, already_spent=40)
+    check_xp(spent=60 - 40, awarded=60, already_spent=40, forfeited=0)
     with pytest.raises(NotEnoughXp):
-        check_xp(spent=61 - 40, awarded=60, already_spent=40)
+        check_xp(spent=61 - 40, awarded=60, already_spent=40, forfeited=0)
 
 
 # --- approved states (plan 2a Task 11) ------------------------------------------------------

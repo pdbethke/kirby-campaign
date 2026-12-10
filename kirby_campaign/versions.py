@@ -10,12 +10,14 @@ default, so a new state or act cannot silently gain a move.
 
 XP SPENT. A version's cost is the blended build's cost minus its base's
 (``xp_spent``); it may be negative (a version that removes points). A draft
-is approvable iff its total spend over the base is at most what the instance
-has been awarded. ``check_xp`` takes that as a delta: the caller passes
+is approvable iff its total spend over the base, plus what regressions
+forfeited, is at most what the instance has been awarded. ``check_xp`` takes
+that as a delta: the caller passes
 ``spent`` = draft.xp_cost - published.xp_cost (0 if nothing is published) and
 ``already_spent`` = the xp_cost of the instance's currently published version
-(0 if none). Then ``spent <= awarded - already_spent`` is exactly
-``draft.xp_cost <= awarded``; passing the draft's whole cost as ``spent``
+(0 if none), and ``forfeited`` = the XP regressions forfeited. Then
+``spent <= awarded - already_spent - forfeited`` is exactly
+``draft.xp_cost <= awarded - forfeited``; passing the draft's whole cost as ``spent``
 would count the published cost twice.
 
 PURE: no I/O and no database; a service supplies the numbers.
@@ -127,22 +129,27 @@ def xp_spent(*, blended_cost: int, base_cost: int) -> int:
     return blended_cost - base_cost
 
 
-def check_xp(*, spent: int, awarded: int, already_spent: int) -> None:
+def check_xp(*, spent: int, awarded: int, already_spent: int, forfeited: int) -> None:
     """Refuse a version that spends more than is available.
 
     ``spent`` is the draft's delta, draft.xp_cost - published.xp_cost (0 if
     none published; may be negative). ``awarded`` is the instance's awarded
     XP total. ``already_spent`` is the xp_cost of the currently published
-    version (0 if none). available = awarded - already_spent; raises
-    ``NotEnoughXp(spent, available)`` when spent > available, i.e. a draft is
-    approvable iff its total spend over the base is at most ``awarded``.
+    version (0 if none). ``forfeited`` is the XP the GM forfeited on
+    regressions (spec section 8.2): spent on a version that was given up, and
+    not given back. available = awarded - already_spent - forfeited; raises
+    ``NotEnoughXp(spent, available)`` when spent > available.
+
+    ``awarded`` and ``already_spent`` are the ledger's honest numbers and may
+    be negative: a sell-back version costs less than its base (a negative
+    xp_cost), and the GM's approval is what gates it. Only a negative
+    ``forfeited`` (a forfeit is always XP lost) and a non-int are refused.
     """
-    _require_int("check_xp", spent=spent, awarded=awarded, already_spent=already_spent)
-    if awarded < 0 or already_spent < 0:
-        raise ValueError(
-            f"check_xp: awarded ({awarded}) and already_spent ({already_spent}) may not be negative",
-        )
-    available = awarded - already_spent
+    _require_int("check_xp", spent=spent, awarded=awarded, already_spent=already_spent,
+                 forfeited=forfeited)
+    if forfeited < 0:
+        raise ValueError(f"check_xp: forfeited ({forfeited}) may not be negative")
+    available = awarded - already_spent - forfeited
     if spent > available:
         raise NotEnoughXp(spent, available)
 
