@@ -376,6 +376,7 @@ def _check_regression_acts(table: dict[XpOnRegression, frozenset[GmAct]]) -> Non
 
 _check_regression_acts(_REGRESSION_ACTS)
 
+
 def _check_covered(types_: list[type[CampaignEvent]], acts: dict, timing: dict) -> None:
     """Every registered event class needs an acts entry and a timing entry."""
     for table, what in ((acts, "acts"), (timing, "timing")):
@@ -409,6 +410,37 @@ def acts_of(event: CampaignEvent) -> frozenset[GmAct]:
     if isinstance(event, VersionRegressed):
         acts = acts | _REGRESSION_ACTS[event.xp]
     return acts
+
+
+@dataclass(frozen=True)
+class RegressionXp:
+    """What a regression does with XP once it takes effect: at most one is non-zero."""
+
+    refunded: int
+    forfeited: int
+
+
+def regression_xp(*, xp: XpOnRegression, published_cost: int | None,
+                  republished_cost: int) -> RegressionXp:
+    """The XP consequence of a regression (spec 8.2): the published version's xp_cost (0 when
+    none is published) less the republished one's, refunded or forfeited as the GM said, and
+    only when it is positive; a regression to a costlier version records nothing."""
+    if not isinstance(xp, XpOnRegression):
+        raise ValueError(f"regression_xp: xp {xp!r} is not an XpOnRegression")  # noqa: TRY004
+    for name, value in (("published_cost", published_cost),
+                        ("republished_cost", republished_cost)):
+        if name == "published_cost" and value is None:
+            continue
+        if not isinstance(value, int) or isinstance(value, bool):
+            raise ValueError(f"regression_xp: {name} must be an int, got {value!r}")  # noqa: TRY004
+    difference = (0 if published_cost is None else published_cost) - republished_cost
+    if difference <= 0:
+        return RegressionXp(refunded=0, forfeited=0)
+    if xp is XpOnRegression.REFUND:
+        return RegressionXp(refunded=difference, forfeited=0)
+    if xp is XpOnRegression.FORFEIT:
+        return RegressionXp(refunded=0, forfeited=difference)
+    raise ValueError(f"regression_xp: no consequence for {xp!r}")
 
 
 def needs_person(author: Author, acts: frozenset[GmAct], policy: frozenset[GmAct]) -> bool:

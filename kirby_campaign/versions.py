@@ -154,6 +154,46 @@ def check_xp(*, spent: int, awarded: int, already_spent: int, forfeited: int) ->
         raise NotEnoughXp(spent, available)
 
 
+def check_version_xp(*, version_cost: int, published_cost: int | None, awarded: int,
+                     forfeited: int) -> None:
+    """Refuse making a version costing ``version_cost`` the instance's published one when it
+    spends more than is available: ``check_xp`` with its arguments composed from the raw
+    numbers, so no caller composes them (the composition IS the rule).
+
+    ``published_cost`` is the xp_cost of the version published now, ``None`` when none is;
+    ``awarded`` and ``forfeited`` are the instance's totals. ``spent`` is
+    ``version_cost - published`` and ``already_spent`` is ``published`` (0 when none), which
+    makes the check ``version_cost <= awarded - forfeited``. Raises ``NotEnoughXp``.
+    """
+    _require_int("check_version_xp", version_cost=version_cost, awarded=awarded,
+                 forfeited=forfeited)
+    if published_cost is not None:
+        _require_int("check_version_xp", published_cost=published_cost)
+    already = 0 if published_cost is None else published_cost
+    check_xp(spent=version_cost - already, awarded=awarded, already_spent=already,
+             forfeited=forfeited)
+
+
+class BaseMoved(ValueError):
+    """A draft approved against a base version other than the one it was costed on."""
+
+    def __init__(self, submitted_against: int, reads_now: int) -> None:
+        self.submitted_against = submitted_against
+        self.reads_now = reads_now
+        super().__init__(f"the draft was submitted against base version {submitted_against}; "
+                         f"the instance reads base version {reads_now} now: resubmit it")
+
+
+def check_approvable(*, submitted_against: int, reads_now: int) -> None:
+    """A draft is approvable only against the base version it was costed on: when the instance
+    reads another now, its cost and fit are unproven and the approval is refused
+    (``BaseMoved``), never re-aimed at the new base."""
+    _require_version_number("check_approvable", "submitted_against", submitted_against)
+    _require_version_number("check_approvable", "reads_now", reads_now)
+    if submitted_against != reads_now:
+        raise BaseMoved(submitted_against, reads_now)
+
+
 def base_version_to_read(mode: InheritanceMode, *, latest: int, pinned: int | None) -> int:
     if mode is InheritanceMode.LIVE:
         return latest

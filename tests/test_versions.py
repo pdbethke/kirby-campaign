@@ -369,3 +369,65 @@ def test_check_campaign_switch():
 
 def test_switch_errors_are_value_errors():
     assert issubclass(v.UseRebase, ValueError) and issubclass(v.SwitchUnchanged, ValueError)
+
+
+# ---- the XP check of a version, and its base (final review I-1) ----------------------------
+
+def test_check_version_xp_counts_the_published_cost_once():
+    """``spent`` is the version's cost less the published one's, and the published cost is what
+    is already spent, so the check is ``version_cost <= awarded - forfeited``: 100 of 100 is
+    affordable; 91 with 10 forfeited is not (it spends 41 over the published 50, 40 left)."""
+    v.check_version_xp(version_cost=60, published_cost=50, awarded=100, forfeited=0)
+    v.check_version_xp(version_cost=100, published_cost=50, awarded=100, forfeited=0)
+    with pytest.raises(NotEnoughXp) as e:
+        v.check_version_xp(version_cost=91, published_cost=50, awarded=100, forfeited=10)
+    assert (e.value.spent, e.value.available) == (41, 40)
+
+
+def test_check_version_xp_with_nothing_published():
+    v.check_version_xp(version_cost=30, published_cost=None, awarded=30, forfeited=0)
+    with pytest.raises(NotEnoughXp) as e:
+        v.check_version_xp(version_cost=31, published_cost=None, awarded=30, forfeited=0)
+    assert (e.value.spent, e.value.available) == (31, 30)
+
+
+def test_check_version_xp_takes_a_sell_back():
+    v.check_version_xp(version_cost=-10, published_cost=None, awarded=0, forfeited=0)
+    v.check_version_xp(version_cost=0, published_cost=-5, awarded=0, forfeited=0)
+    with pytest.raises(NotEnoughXp):
+        v.check_version_xp(version_cost=1, published_cost=-5, awarded=0, forfeited=0)
+
+
+@pytest.mark.parametrize("kw", [
+    {"version_cost": "60", "published_cost": 50, "awarded": 100, "forfeited": 0},
+    {"version_cost": 60, "published_cost": "50", "awarded": 100, "forfeited": 0},
+    {"version_cost": 60, "published_cost": 50, "awarded": None, "forfeited": 0},
+    {"version_cost": 60, "published_cost": 50, "awarded": 100, "forfeited": True},
+])
+def test_check_version_xp_refuses_a_non_int(kw):
+    with pytest.raises(ValueError, match="check_version_xp"):
+        v.check_version_xp(**kw)
+
+
+def test_check_version_xp_names_every_argument():
+    with pytest.raises(TypeError):
+        v.check_version_xp(version_cost=1, awarded=1, forfeited=0)  # type: ignore[call-arg]
+
+
+def test_check_approvable_against_the_base_it_was_costed_on():
+    v.check_approvable(submitted_against=3, reads_now=3)
+
+
+def test_check_approvable_refuses_a_moved_base_by_name():
+    with pytest.raises(v.BaseMoved) as e:
+        v.check_approvable(submitted_against=3, reads_now=4)
+    assert (e.value.submitted_against, e.value.reads_now) == (3, 4)
+    assert "base version 3" in str(e.value) and "base version 4" in str(e.value)
+    assert issubclass(v.BaseMoved, ValueError)
+
+
+@pytest.mark.parametrize("kw", [{"submitted_against": 0, "reads_now": 1},
+                                {"submitted_against": 1, "reads_now": None}])
+def test_check_approvable_refuses_what_is_not_a_version_number(kw):
+    with pytest.raises(ValueError, match="check_approvable"):
+        v.check_approvable(**kw)

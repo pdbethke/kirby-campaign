@@ -340,3 +340,43 @@ def test_the_campaigns_switch_has_no_pin(to):
 def test_mode_switched_pin_is_a_positive_int(pin):
     with pytest.raises(ValueError, match="pin"):
         ModeSwitched("inst-1", InheritanceMode.PINNED, pin)
+
+
+# ---- the XP consequence of a regression (spec 8.2, final review I-1) ------------------------
+
+@pytest.mark.parametrize("xp, refunded, forfeited", [
+    (XpOnRegression.REFUND, 20, 0),
+    (XpOnRegression.FORFEIT, 0, 20),
+])
+def test_regression_xp_is_the_published_cost_less_the_republished(xp, refunded, forfeited):
+    got = cl.regression_xp(xp=xp, published_cost=50, republished_cost=30)
+    assert got == cl.RegressionXp(refunded=refunded, forfeited=forfeited)
+
+
+@pytest.mark.parametrize("xp", list(XpOnRegression))
+@pytest.mark.parametrize("published, republished", [(30, 30), (30, 50), (None, 10), (-5, 0)])
+def test_regression_xp_only_when_the_difference_is_positive(xp, published, republished):
+    got = cl.regression_xp(xp=xp, published_cost=published, republished_cost=republished)
+    assert got == cl.RegressionXp(refunded=0, forfeited=0)
+
+
+def test_regression_xp_with_nothing_published_and_a_sell_back():
+    # nothing published reads as 0; republishing a sell-back (-10) gives 10 back
+    got = cl.regression_xp(xp=XpOnRegression.REFUND, published_cost=None, republished_cost=-10)
+    assert got == cl.RegressionXp(refunded=10, forfeited=0)
+
+
+def test_every_regression_choice_has_a_consequence():
+    for xp in XpOnRegression:
+        got = cl.regression_xp(xp=xp, published_cost=2, republished_cost=1)
+        assert got.refunded + got.forfeited == 1
+
+
+@pytest.mark.parametrize("kw", [
+    {"xp": "refund", "published_cost": 5, "republished_cost": 1},
+    {"xp": XpOnRegression.REFUND, "published_cost": "5", "republished_cost": 1},
+    {"xp": XpOnRegression.REFUND, "published_cost": 5, "republished_cost": 1.0},
+])
+def test_regression_xp_refuses_what_it_cannot_read(kw):
+    with pytest.raises(ValueError, match="regression_xp"):
+        cl.regression_xp(**kw)
