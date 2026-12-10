@@ -1,8 +1,26 @@
-"""Version vocabulary. Task 6 adds the rest of this module; the campaign
-log needs only the inheritance mode now (ModeSwitched names it)."""
+"""Version rules: states, live/pinned inheritance, XP spent.
+
+Spec 2026-11-24 section 4. A campaign instance's changes are versions; the
+states and their moves are djangocms-versioning's (draft, published,
+archived) plus ``REJECTED`` for a draft the GM turned down.
+
+WHY AN EXPLICIT TRANSITION TABLE. Four moves are legal; every other
+(state, act) pair is refused by name rather than falling through to a
+default, so a new state or act cannot silently gain a move.
+
+XP SPENT. A version's cost is the blended build's cost minus its base's;
+what is spent is that difference. It may be negative (a version that removes
+points). Whether a draft may be approved is a comparison against what the
+instance has been awarded, left to ``check_xp``; the caller passes the
+version's total spend over the base as ``spent`` and the published
+version's cost as ``already_spent``.
+
+PURE: no I/O and no database; a service supplies the numbers.
+"""
 from __future__ import annotations
 
 from enum import Enum
+from types import MappingProxyType
 
 
 class InheritanceMode(Enum):
@@ -11,3 +29,82 @@ class InheritanceMode(Enum):
 
     LIVE = "live"
     PINNED = "pinned"
+
+
+class VersionState(Enum):
+    DRAFT = "draft"
+    PUBLISHED = "published"
+    ARCHIVED = "archived"
+    REJECTED = "rejected"
+
+
+class VersionAct(Enum):
+    APPROVE = "approve"
+    REJECT = "reject"
+    REGRESS = "regress"
+    SUPERSEDE = "supersede"
+
+
+class VersionStateError(ValueError):
+    """A version act that its state does not allow."""
+
+
+class NotEnoughXp(ValueError):
+    """A version costs more than the instance has available."""
+
+    def __init__(self, spent: int, available: int) -> None:
+        self.spent = spent
+        self.available = available
+        super().__init__(f"version spends {spent} XP but only {available} is available")
+
+
+TRANSITIONS = MappingProxyType({
+    (VersionState.DRAFT, VersionAct.APPROVE): VersionState.PUBLISHED,
+    (VersionState.DRAFT, VersionAct.REJECT): VersionState.REJECTED,
+    (VersionState.PUBLISHED, VersionAct.SUPERSEDE): VersionState.ARCHIVED,
+    (VersionState.ARCHIVED, VersionAct.REGRESS): VersionState.PUBLISHED,
+})
+
+
+def next_state(state: VersionState, act: VersionAct) -> VersionState:
+    try:
+        return TRANSITIONS[(state, act)]
+    except (KeyError, TypeError):
+        raise VersionStateError(
+            f"a version in state {getattr(state, 'name', state)!r} cannot take act "
+            f"{getattr(act, 'name', act)!r}",
+        ) from None
+
+
+def mode_of(campaign: InheritanceMode, instance: InheritanceMode | None) -> InheritanceMode:
+    """The instance's own mode if it states one, else the campaign's (COALESCE,
+    as ``tiers.effective``)."""
+    if not isinstance(campaign, InheritanceMode):
+        raise ValueError(f"mode_of: campaign {campaign!r} is not an InheritanceMode")  # noqa: TRY004
+    if instance is not None and not isinstance(instance, InheritanceMode):
+        raise ValueError(f"mode_of: instance {instance!r} is not an InheritanceMode or None")
+    return campaign if instance is None else instance
+
+
+def xp_spent(*, blended_cost: int, base_cost: int) -> int:
+    return blended_cost - base_cost
+
+
+def check_xp(*, spent: int, awarded: int, already_spent: int) -> None:
+    if awarded < 0 or already_spent < 0:
+        raise ValueError(
+            f"check_xp: awarded ({awarded}) and already_spent ({already_spent}) may not be negative",
+        )
+    available = awarded - already_spent
+    if spent > available:
+        raise NotEnoughXp(spent, available)
+
+
+def base_version_to_read(mode: InheritanceMode, *, latest: int, pinned: int | None) -> int:
+    if mode is InheritanceMode.LIVE:
+        return latest
+    if mode is InheritanceMode.PINNED:
+        if pinned is None:
+            raise ValueError("base_version_to_read: a PINNED instance has no pinned base version")
+        return pinned
+    raise ValueError(f"base_version_to_read: mode {mode!r} is not an InheritanceMode")

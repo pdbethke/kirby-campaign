@@ -144,7 +144,18 @@ from kirby_campaign.underworld import (
     Verdict,
     validate_step,
 )
-from kirby_campaign.versions import InheritanceMode
+from kirby_campaign.versions import (
+    InheritanceMode,
+    NotEnoughXp,
+    VersionAct,
+    VersionState,
+    VersionStateError,
+    base_version_to_read,
+    check_xp,
+    mode_of,
+    next_state,
+    xp_spent,
+)
 from kirby_campaign.world_date import WorldDate
 from kirby_campaign.world_state import WorldState
 
@@ -212,6 +223,7 @@ __all__ = [
     "Membership",
     "ModeSwitched",
     "NewRelation",
+    "NotEnoughXp",
     "Office",
     "Organisation",
     "Person",
@@ -232,9 +244,12 @@ __all__ = [
     "Timing",
     "UnderworldLimits",
     "Verdict",
+    "VersionAct",
     "VersionApproved",
     "VersionRegressed",
     "VersionRejected",
+    "VersionState",
+    "VersionStateError",
     "VersionSubmitted",
     "WeaponGroupRecord",
     "WorldDate",
@@ -246,9 +261,11 @@ __all__ = [
     "account_at",
     "act_of",
     "assign_sides",
+    "base_version_to_read",
     "calibres_in_fight",
     "changed_at_table",
     "changes_of",
+    "check_xp",
     "consequences_of_hit",
     "due",
     "effective",
@@ -258,7 +275,9 @@ __all__ = [
     "hit_outcome",
     "judge",
     "knowledge_of",
+    "mode_of",
     "needs_person",
+    "next_state",
     "played_as_history",
     "resolve_hit_by_odds",
     "rulings_in_fight",
@@ -273,4 +292,5 @@ __all__ = [
     "visible_account",
     "weapon_groups_in_fight",
     "when_it_applies",
+    "xp_spent",
 ]
