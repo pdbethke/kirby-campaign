@@ -188,3 +188,76 @@ def test_is_approved(state):
 def test_is_approved_refuses_a_non_state():
     with pytest.raises(ValueError, match="VersionState"):
         v.is_approved("published")
+
+
+# ---- pins and rebasing (plan 2a Task 12, spec section 4, decision 6b) --------
+
+def test_check_pin_pinned_needs_one():
+    v.check_pin(InheritanceMode.PINNED, 2)
+    with pytest.raises(v.PinRequired, match="PINNED"):
+        v.check_pin(InheritanceMode.PINNED, None)
+
+
+@pytest.mark.parametrize("mode", [InheritanceMode.LIVE, None])
+def test_check_pin_live_and_inherit_refuse_one(mode):
+    v.check_pin(mode, None)
+    with pytest.raises(v.PinRefused, match="pin"):
+        v.check_pin(mode, 2)
+
+
+@pytest.mark.parametrize("pin", [0, -2, True, "2", 2.0])
+def test_check_pin_refuses_a_pin_that_is_not_a_version_number(pin):
+    with pytest.raises(ValueError, match="pin"):
+        v.check_pin(InheritanceMode.PINNED, pin)
+
+
+def test_check_pin_refuses_a_non_mode():
+    with pytest.raises(ValueError, match="mode"):
+        v.check_pin("pinned", 2)  # type: ignore[arg-type]
+
+
+def test_pin_errors_are_value_errors():
+    assert issubclass(v.PinRequired, ValueError) and issubclass(v.PinRefused, ValueError)
+
+
+def test_require_pin_when_pinned():
+    v.require_pin_when_pinned(InheritanceMode.PINNED, 1)
+    v.require_pin_when_pinned(InheritanceMode.LIVE, None)
+    v.require_pin_when_pinned(InheritanceMode.LIVE, 4)  # a stored pin a LIVE read ignores
+    with pytest.raises(v.PinRequired):
+        v.require_pin_when_pinned(InheritanceMode.PINNED, None)
+
+
+def test_base_version_to_read_refuses_with_pin_required():
+    with pytest.raises(v.PinRequired):
+        base_version_to_read(InheritanceMode.PINNED, latest=7, pinned=None)
+
+
+def test_check_rebase():
+    v.check_rebase(InheritanceMode.PINNED, pinned=1, to=2)
+    v.check_rebase(InheritanceMode.PINNED, pinned=3, to=2)  # back to an earlier base is allowed
+
+
+def test_check_rebase_refuses_a_live_instance():
+    with pytest.raises(v.NotPinned, match="LIVE"):
+        v.check_rebase(InheritanceMode.LIVE, pinned=1, to=2)
+
+
+def test_check_rebase_refuses_the_base_it_reads():
+    with pytest.raises(v.RebaseUnchanged, match="2"):
+        v.check_rebase(InheritanceMode.PINNED, pinned=2, to=2)
+
+
+def test_check_rebase_refuses_a_pinned_instance_with_no_pin():
+    with pytest.raises(v.PinRequired):
+        v.check_rebase(InheritanceMode.PINNED, pinned=None, to=2)
+
+
+@pytest.mark.parametrize("to", [0, True, "2", None])
+def test_check_rebase_refuses_a_target_that_is_not_a_version_number(to):
+    with pytest.raises(ValueError, match="to"):
+        v.check_rebase(InheritanceMode.PINNED, pinned=1, to=to)
+
+
+def test_rebase_errors_are_value_errors():
+    assert issubclass(v.NotPinned, ValueError) and issubclass(v.RebaseUnchanged, ValueError)

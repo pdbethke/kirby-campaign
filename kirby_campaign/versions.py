@@ -159,6 +159,83 @@ def base_version_to_read(mode: InheritanceMode, *, latest: int, pinned: int | No
         return latest
     if mode is InheritanceMode.PINNED:
         if pinned is None:
-            raise ValueError("base_version_to_read: a PINNED instance has no pinned base version")
+            raise PinRequired("base_version_to_read: a PINNED instance has no pinned base version")
         return pinned
     raise ValueError(f"base_version_to_read: mode {mode!r} is not an InheritanceMode")
+
+
+# ---- pins and rebasing (decision 6b) -----------------------------------------
+#
+# WHERE THE PIN LIVES. An instance stores one pin: the base version it reads
+# whenever its mode (``mode_of``) is PINNED, whether it states PINNED itself or
+# inherits a PINNED campaign's. Only two acts write it: a switch of the
+# instance to PINNED (which states the pin) and a rebase. A switch to LIVE or
+# back to inheriting states no pin and leaves the stored one as it is, so an
+# inheriting instance of a PINNED campaign keeps reading the release it was
+# pinned to. A campaign has a mode and no pin.
+
+
+class PinRequired(ValueError):
+    """An instance that reads PINNED, or is switched to PINNED, with no pin."""
+
+
+class PinRefused(ValueError):
+    """A pin stated where none belongs: switching to LIVE, back to inheriting,
+    or switching a campaign (which has no pin)."""
+
+
+class NotPinned(ValueError):
+    """A rebase of an instance that does not read PINNED."""
+
+
+class RebaseUnchanged(ValueError):
+    """A rebase onto the base version the instance already reads."""
+
+
+def _require_version_number(owner: str, name: str, value: object) -> None:
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        raise ValueError(f"{owner}: {name} must be a base version number (an int of 1 or more), "
+                         f"got {value!r}")
+
+
+def check_pin(mode: InheritanceMode | None, pin: int | None) -> None:
+    """The pin a switch of an instance to ``mode`` states: PINNED needs one
+    (``PinRequired``); LIVE and None (inherit the campaign's) refuse one
+    (``PinRefused``). A pin is a base version number."""
+    if mode is not None and not isinstance(mode, InheritanceMode):
+        raise ValueError(f"check_pin: mode {mode!r} is not an InheritanceMode or None")
+    if mode is InheritanceMode.PINNED:
+        if pin is None:
+            raise PinRequired("check_pin: switching to PINNED needs the base version to pin")
+        _require_version_number("check_pin", "pin", pin)
+        return
+    if pin is not None:
+        said = "LIVE" if mode is InheritanceMode.LIVE else "inherit the campaign's mode"
+        raise PinRefused(f"check_pin: a switch to {said} states no pin, got pin {pin!r}")
+
+
+def require_pin_when_pinned(mode: InheritanceMode, pinned: int | None) -> None:
+    """An instance whose mode (``mode_of``) is ``mode`` and whose stored pin is
+    ``pinned`` can be read: PINNED with no pin raises ``PinRequired``. A LIVE
+    read ignores a stored pin."""
+    if not isinstance(mode, InheritanceMode):
+        raise ValueError(f"require_pin_when_pinned: mode {mode!r} is not an InheritanceMode")  # noqa: TRY004
+    if mode is InheritanceMode.PINNED and pinned is None:
+        raise PinRequired("a PINNED instance has no pinned base version")
+
+
+def check_rebase(mode: InheritanceMode, *, pinned: int | None, to: int) -> None:
+    """A rebase moves a PINNED instance's pin from ``pinned`` to ``to``: only a
+    PINNED instance is rebased (``NotPinned``), it must have a pin
+    (``PinRequired``), and ``to`` must be another base version
+    (``RebaseUnchanged``). An earlier base version is allowed: going back is the
+    GM's call. Whether the instance's edits fit ``to`` is the blend's to say."""
+    if not isinstance(mode, InheritanceMode):
+        raise ValueError(f"check_rebase: mode {mode!r} is not an InheritanceMode")  # noqa: TRY004
+    _require_version_number("check_rebase", "to", to)
+    if mode is not InheritanceMode.PINNED:
+        raise NotPinned(f"check_rebase: the instance reads {mode.name}: only a PINNED instance "
+                        "is rebased")
+    require_pin_when_pinned(mode, pinned)
+    if to == pinned:
+        raise RebaseUnchanged(f"check_rebase: the instance already reads base version {to}")

@@ -43,9 +43,10 @@ SAMPLES = [
     XpAwarded("inst-1", 5, "session 3"),
     XpRefunded("inst-1", 5, "regressed"),
     Rebased("inst-1", 3, 4),
-    ModeSwitched(None, InheritanceMode.PINNED),
-    ModeSwitched("inst-1", InheritanceMode.LIVE),
-    ModeSwitched("inst-1", None),
+    ModeSwitched(None, InheritanceMode.PINNED, None),
+    ModeSwitched("inst-1", InheritanceMode.LIVE, None),
+    ModeSwitched("inst-1", InheritanceMode.PINNED, 3),
+    ModeSwitched("inst-1", None, None),
     ChangeAppliedNow(7),
     AiGmActApproved(7),
     AiGmActRefused(7, "needs the table"),
@@ -136,7 +137,7 @@ def test_validation():
     with pytest.raises(ValueError, match="entry_sequence"):
         ChangeAppliedNow(0)
     with pytest.raises(ValueError, match="campaign"):
-        ModeSwitched(None, None)
+        ModeSwitched(None, None, None)
     with pytest.raises(ValueError, match="xp"):
         VersionRegressed("i", 1, "refund")  # type: ignore[arg-type]
     assert VersionSubmitted("i", 1, 0).xp_cost == 0
@@ -152,7 +153,7 @@ def test_acts_of():
     assert acts_of(XpAwarded("i", 1, "r")) == {G.AWARD_XP}
     assert acts_of(XpRefunded("i", 1, "r")) == {G.REFUND_XP}
     assert acts_of(Rebased("i", 1, 2)) == {G.REBASE}
-    assert acts_of(ModeSwitched(None, InheritanceMode.LIVE)) == {G.SWITCH_MODE}
+    assert acts_of(ModeSwitched(None, InheritanceMode.LIVE, None)) == {G.SWITCH_MODE}
     assert acts_of(ChangeAppliedNow(1)) == {G.APPLY_NOW}
     assert acts_of(VersionSubmitted("i", 1, 1)) == frozenset()
     assert acts_of(AiGmActApproved(1)) == frozenset()
@@ -295,3 +296,47 @@ def test_takes_effect_is_exported():
     import kirby_campaign
     assert kirby_campaign.takes_effect is cl.takes_effect and kirby_campaign.Trigger is cl.Trigger
     assert {"takes_effect", "Trigger"} <= set(kirby_campaign.__all__)
+
+
+# ---- ModeSwitched carries the pin it sets (plan 2a Task 12) -----------------
+
+def test_mode_switched_carries_its_pin_on_the_wire():
+    """A queued switch to PINNED is replayed from the log alone: the pin is in the entry."""
+    event = ModeSwitched("inst-1", InheritanceMode.PINNED, 3)
+    wire = to_wire(event)
+    assert wire == {"instance_id": "inst-1", "to": "pinned", "pin": 3}
+    assert from_wire("mode_switched", 1, wire) == event
+
+
+def test_mode_switched_pin_is_required_as_a_field():
+    with pytest.raises(TypeError):
+        ModeSwitched("inst-1", InheritanceMode.LIVE)  # type: ignore[call-arg]
+
+
+def test_mode_switched_to_pinned_needs_a_pin():
+    from kirby_campaign.versions import PinRequired
+
+    with pytest.raises(PinRequired, match="pin"):
+        ModeSwitched("inst-1", InheritanceMode.PINNED, None)
+
+
+@pytest.mark.parametrize("to", [InheritanceMode.LIVE, None])
+def test_mode_switched_live_or_inherit_refuses_a_pin(to):
+    from kirby_campaign.versions import PinRefused
+
+    with pytest.raises(PinRefused, match="pin"):
+        ModeSwitched("inst-1", to, 3)
+
+
+@pytest.mark.parametrize("to", [InheritanceMode.LIVE, InheritanceMode.PINNED])
+def test_the_campaigns_switch_has_no_pin(to):
+    from kirby_campaign.versions import PinRefused
+
+    with pytest.raises(PinRefused, match="campaign"):
+        ModeSwitched(None, to, 3)
+
+
+@pytest.mark.parametrize("pin", [0, -1, True, "3", 1.0])
+def test_mode_switched_pin_is_a_positive_int(pin):
+    with pytest.raises(ValueError, match="pin"):
+        ModeSwitched("inst-1", InheritanceMode.PINNED, pin)

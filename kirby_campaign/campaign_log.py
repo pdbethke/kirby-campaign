@@ -30,7 +30,7 @@ from enum import Enum
 from typing import Any, ClassVar
 
 from kirby_campaign._checks import require_text
-from kirby_campaign.versions import InheritanceMode
+from kirby_campaign.versions import InheritanceMode, PinRefused, check_pin
 
 
 class AppliesAt(Enum):
@@ -221,20 +221,33 @@ class Rebased(CampaignEvent):
 class ModeSwitched(CampaignEvent):
     """``instance_id`` None is the campaign's own mode (and then ``to`` is
     required: a campaign always has one); ``to`` None sends an instance back
-    to inheriting the campaign's."""
+    to inheriting the campaign's.
+
+    ``pin`` is the base version a switch of an instance to PINNED pins it to,
+    and None otherwise (``versions.check_pin``; a campaign has no pin). It is
+    in the event, not only in the row it ends up in, so the log alone says what
+    a switch queued for the next session will do (spec 4b: the log is the
+    table's changelog)."""
 
     kind: ClassVar[str] = "mode_switched"
     format_version: ClassVar[int] = 1
     instance_id: str | None
     to: InheritanceMode | None
+    pin: int | None
 
     def __post_init__(self) -> None:
         if self.instance_id is not None:
             require_text("ModeSwitched", instance_id=self.instance_id)
         if self.to is not None and not isinstance(self.to, InheritanceMode):
             raise ValueError(f"ModeSwitched: to {self.to!r} is not an InheritanceMode")
-        if self.instance_id is None and self.to is None:
-            raise ValueError("ModeSwitched: the campaign's mode needs a value (to is required)")
+        if self.instance_id is None:
+            if self.to is None:
+                raise ValueError("ModeSwitched: the campaign's mode needs a value (to is required)")
+            if self.pin is not None:
+                raise PinRefused(f"ModeSwitched: a campaign has a mode and no pin, got pin "
+                                 f"{self.pin!r}")
+            return
+        check_pin(self.to, self.pin)
 
 
 @dataclass(frozen=True)
