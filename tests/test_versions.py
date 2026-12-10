@@ -130,3 +130,33 @@ def test_check_xp_p7_total_spend_over_base_must_not_exceed_awarded():
     check_xp(spent=60 - 40, awarded=60, already_spent=40)
     with pytest.raises(NotEnoughXp):
         check_xp(spent=61 - 40, awarded=60, already_spent=40)
+
+
+# --- approved states (plan 2a Task 11) ------------------------------------------------------
+
+def test_the_approved_states_are_the_ones_an_approval_can_reach():
+    """A version is approved once APPROVE moved it on: published, and archived (a published
+    version superseded or regressed away). A draft and a rejected version never were."""
+    assert v.APPROVED_STATES == frozenset({S.PUBLISHED, S.ARCHIVED})
+    assert isinstance(v.APPROVED_STATES, frozenset)
+
+
+def test_the_approved_states_follow_the_transition_table():
+    """Derived, not restated: every state reachable from an approval by legal acts."""
+    reached = {next_state(S.DRAFT, A.APPROVE)}
+    while True:
+        more = {to for (frm, _), to in v.TRANSITIONS.items() if frm in reached} - reached
+        if not more:
+            break
+        reached |= more
+    assert reached == v.APPROVED_STATES
+
+
+@pytest.mark.parametrize("state", list(S))
+def test_is_approved(state):
+    assert v.is_approved(state) is (state in {S.PUBLISHED, S.ARCHIVED})
+
+
+def test_is_approved_refuses_a_non_state():
+    with pytest.raises(ValueError, match="VersionState"):
+        v.is_approved("published")

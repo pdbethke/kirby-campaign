@@ -69,6 +69,30 @@ TRANSITIONS = MappingProxyType({
 })
 
 
+def _approved_states() -> frozenset[VersionState]:
+    """Every state an approval can lead to: DRAFT --APPROVE--> and then any legal act onward.
+    Derived from ``TRANSITIONS`` so a new move cannot leave this behind."""
+    reached = {TRANSITIONS[(VersionState.DRAFT, VersionAct.APPROVE)]}
+    while True:
+        more = {to for (frm, _), to in TRANSITIONS.items() if frm in reached} - reached
+        if not more:
+            return frozenset(reached)
+        reached |= more
+
+
+#: The states of a version the GM approved: PUBLISHED, and ARCHIVED (approved, then superseded).
+#: Exactly these record the base version they were approved against (spec section 4); a
+#: service's CHECK and its "approved" reads are generated from this set, never restated.
+APPROVED_STATES: frozenset[VersionState] = _approved_states()
+
+
+def is_approved(state: VersionState) -> bool:
+    """Whether a version in ``state`` was approved by the GM."""
+    if not isinstance(state, VersionState):
+        raise ValueError(f"is_approved: {state!r} is not a VersionState")  # noqa: TRY004
+    return state in APPROVED_STATES
+
+
 def next_state(state: VersionState, act: VersionAct) -> VersionState:
     """The state a version moves to when ``act`` is taken in ``state``; any
     pair not in ``TRANSITIONS`` raises ``VersionStateError`` naming both."""
