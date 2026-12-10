@@ -276,6 +276,7 @@ P, L = InheritanceMode.PINNED, InheritanceMode.LIVE
     (P, P, 2, None, None),
     (L, None, None, L, None),
     (P, None, 2, L, None),
+    (P, None, None, P, 1),      # inherits PINNED with no pin (unreadable): pinning it is no move
 ])
 def test_check_switch_allows(reads, states, pinned, to, pin):
     v.check_switch(reads=reads, states=states, pinned=pinned, to=to, pin=pin)

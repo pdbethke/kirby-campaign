@@ -257,7 +257,8 @@ def check_switch(*, reads: InheritanceMode, states: InheritanceMode | None,
     to where the instance stands is refused (``SwitchUnchanged``); and a switch to PINNED of an
     instance that already reads PINNED may not move its pin (``UseRebase``): otherwise an AI GM
     could move a pin as a SWITCH_MODE act past a policy that gates REBASE. Stating the PINNED it
-    inherits, with the same pin, moves nothing and is allowed."""
+    inherits, with the same pin, moves nothing and is allowed; so is pinning an instance that
+    inherits PINNED with no pin (it reads nothing yet, and a rebase needs a pin to move from)."""
     if not isinstance(reads, InheritanceMode):
         raise ValueError(f"check_switch: reads {reads!r} is not an InheritanceMode")  # noqa: TRY004
     check_pin(to, pin)
@@ -265,7 +266,8 @@ def check_switch(*, reads: InheritanceMode, states: InheritanceMode | None,
         said = "inherit the campaign's mode" if to is None else to.name
         raise SwitchUnchanged(f"check_switch: the instance already states {said}"
                               + (f" pinned to base version {pin}" if pin is not None else ""))
-    if to is InheritanceMode.PINNED and reads is InheritanceMode.PINNED and pin != pinned:
+    if (to is InheritanceMode.PINNED and reads is InheritanceMode.PINNED
+            and pinned is not None and pin != pinned):
         raise UseRebase(f"check_switch: the instance already reads PINNED base version "
                         f"{pinned}: use rebase to move it to base version {pin}")
 
