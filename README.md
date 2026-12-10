@@ -110,6 +110,9 @@ event, payload = `to_wire`).
 - **Who must ask.** `acts_of(event)` returns the `GmAct`s the event records (a refunding regression records
   REGRESS and REFUND_XP); `needs_person(author, acts, policy)` is true only for an `AI_GM` author when any act
   is in the campaign's policy.
+- **XP on regression.** `regression_xp(xp=, published_cost=, republished_cost=)` is what a regression does
+  with XP once it takes effect (`RegressionXp(refunded, forfeited)`): the published cost (0 when none) less
+  the republished one's, refunded or forfeited as the GM said, and only when it is positive.
 - **Does an entry take effect now.** `takes_effect(timing, needs_person=, approved=, trigger=)` with
   `Trigger` (`APPENDED`, `SESSION_STARTED`, `APPLY_NOW`, `PERSON_APPROVED`): while a needed approval is
   outstanding nothing makes an entry take effect; a person's approval lifts only that gate, so an approved
@@ -138,6 +141,10 @@ Spec 2026-11-24 section 4. An instance's changes are versions, in djangocms-vers
   `awarded - already_spent - forfeited` (`NotEnoughXp`); the caller passes the draft's cost less the
   published cost as `spent`, so the published cost is not counted twice. A negative `awarded` or
   `already_spent` is accepted (a sell-back); a negative `forfeited` is refused.
+  `check_version_xp(version_cost=, published_cost=, awarded=, forfeited=)` composes those arguments from the
+  raw numbers (`published_cost` is None when nothing is published), so no caller composes them.
+- **Approvable.** `check_approvable(submitted_against=, reads_now=)` refuses (`BaseMoved`) a draft whose
+  instance reads another base version than the one it was costed on: never re-aimed, resubmitted.
 
 Both modules are pure: no I/O, no database; the campaign service supplies the numbers and stores the rows.
 
