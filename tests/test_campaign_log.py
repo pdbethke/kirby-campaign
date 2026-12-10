@@ -175,7 +175,7 @@ def test_coverage_check_refuses_an_event_without_a_timing_entry():
         kind = "fresh_unmapped_for_test"
         format_version = 1
     try:
-        with pytest.raises(ValueError, match="Fresh.*timing"):
+        with pytest.raises(ValueError, match="timing entry.*Fresh"):
             cl._check_covered(cl.EVENT_TYPES, {**cl._ACTS, Fresh: None}, cl._FOLLOWS_SETTING)
     finally:
         cl.EVENT_TYPES.remove(Fresh)
