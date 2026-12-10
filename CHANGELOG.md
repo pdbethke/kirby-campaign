@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.4.0
+
+Plan 2a of the kirby-api lift (campaign storage, campaign log, character
+versions). Builds on 0.3.0 (real weapons); release after it. Design: kirby
+`docs/superpowers/specs/2026-11-24-*` §4, §4b, §8.2.
+
+### Added: campaign_log
+The campaign log's event kinds and the one rule for when an entry takes effect.
+- Events: `VersionSubmitted`, `VersionApproved`, `VersionRejected`,
+  `VersionRegressed` (with a required `XpOnRegression`), `XpAwarded`,
+  `XpRefunded`, `ModeSwitched` (carrying its pin), `Rebased`,
+  `ChangeAppliedNow`, `AiGmActApproved`, `AiGmActRefused`; `to_wire` /
+  `from_wire`.
+- `Author` / `AuthorKind`, `GmAct`, `AppliesAt`, `Timing`, `Trigger`.
+- `when_it_applies`, `takes_effect` (an explicit per-kind table with
+  import-time coverage checks), `acts_of`, `needs_person`.
+- `regression_xp` / `RegressionXp`: a regression's XP consequence, the
+  published cost less the republished one, refunded or forfeited as the GM
+  said, only when positive.
+
+### Added: versions
+- `VersionState`, `VersionAct`, `next_state` (an explicit transition table),
+  `is_approved`; `InheritanceMode`, `mode_of`, `base_version_to_read`.
+- XP: `xp_spent`, `check_xp` (counts forfeited XP; the ledger's numbers may be
+  negative), `check_version_xp` (composes `check_xp`'s arguments from the raw
+  costs), `NotEnoughXp`.
+- `check_approvable` / `BaseMoved`: a draft is approvable only against the
+  base version it was costed on.
+- Pins and rebasing: `check_pin`, `require_pin_when_pinned`, `check_rebase`,
+  `check_switch`, `check_campaign_switch` and their errors.
+
 ## 0.3.0
 
 ### Added: real_weapons
