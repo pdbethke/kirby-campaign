@@ -189,3 +189,66 @@ def test_unmapped_event_type_raises_instead_of_defaulting():
         pass
     with pytest.raises(ValueError, match="Stray"):
         when_it_applies(Stray(), AppliesAt.IMMEDIATELY)  # type: ignore[arg-type]
+
+
+# ---- does an entry take effect now (plan 2a Task 9, ruling B) ---------------------------
+
+#: (trigger, timing) -> takes effect once no person's approval is outstanding. The expected
+#: table, written out: a person's approval lifts only the person gate (ruling A), so an approved
+#: NEXT_SESSION entry still waits for the session; the GM's apply-now applies any timing.
+EXPECTED = {
+    (cl.Trigger.APPENDED, Timing.AT_ONCE): True,
+    (cl.Trigger.APPENDED, Timing.IMMEDIATELY): True,
+    (cl.Trigger.APPENDED, Timing.NEXT_SESSION): False,
+    (cl.Trigger.SESSION_STARTED, Timing.AT_ONCE): False,
+    (cl.Trigger.SESSION_STARTED, Timing.IMMEDIATELY): False,
+    (cl.Trigger.SESSION_STARTED, Timing.NEXT_SESSION): True,
+    (cl.Trigger.APPLY_NOW, Timing.AT_ONCE): True,
+    (cl.Trigger.APPLY_NOW, Timing.IMMEDIATELY): True,
+    (cl.Trigger.APPLY_NOW, Timing.NEXT_SESSION): True,
+    (cl.Trigger.PERSON_APPROVED, Timing.AT_ONCE): True,
+    (cl.Trigger.PERSON_APPROVED, Timing.IMMEDIATELY): True,
+    (cl.Trigger.PERSON_APPROVED, Timing.NEXT_SESSION): False,
+}
+
+
+@pytest.mark.parametrize("trigger", list(cl.Trigger), ids=[t.value for t in cl.Trigger])
+@pytest.mark.parametrize("timing", list(Timing), ids=[t.value for t in Timing])
+@pytest.mark.parametrize("needs, approved", [(False, False), (True, False), (True, True)],
+                         ids=["no person needed", "waiting for a person", "approved"])
+def test_takes_effect_every_combination(trigger, timing, needs, approved):
+    if trigger is cl.Trigger.PERSON_APPROVED and not approved:
+        with pytest.raises(ValueError, match="PERSON_APPROVED"):
+            cl.takes_effect(timing, needs_person=needs, approved=approved, trigger=trigger)
+        return
+    gate_open = not needs or approved
+    assert cl.takes_effect(timing, needs_person=needs, approved=approved, trigger=trigger) is (
+        gate_open and EXPECTED[(trigger, timing)])
+
+
+@pytest.mark.parametrize("trigger", list(cl.Trigger), ids=[t.value for t in cl.Trigger])
+def test_approved_without_needing_a_person_is_refused(trigger):
+    with pytest.raises(ValueError, match="needs no person"):
+        cl.takes_effect(Timing.AT_ONCE, needs_person=False, approved=True, trigger=trigger)
+
+
+def test_takes_effect_refuses_what_is_not_its_vocabulary():
+    with pytest.raises(ValueError, match="Timing"):
+        cl.takes_effect("at_once", needs_person=False, approved=False,  # type: ignore[arg-type]
+                        trigger=cl.Trigger.APPENDED)
+    with pytest.raises(ValueError, match="Trigger"):
+        cl.takes_effect(Timing.AT_ONCE, needs_person=False, approved=False,
+                        trigger="appended")  # type: ignore[arg-type]
+
+
+def test_the_effect_table_covers_every_trigger_and_timing():
+    assert set(cl._TAKES_EFFECT) == set(EXPECTED)
+    with pytest.raises(ValueError, match="takes_effect entry"):
+        cl._check_effect_table({k: v for k, v in cl._TAKES_EFFECT.items()
+                                if k != (cl.Trigger.APPLY_NOW, Timing.AT_ONCE)})
+
+
+def test_takes_effect_is_exported():
+    import kirby_campaign
+    assert kirby_campaign.takes_effect is cl.takes_effect and kirby_campaign.Trigger is cl.Trigger
+    assert {"takes_effect", "Trigger"} <= set(kirby_campaign.__all__)

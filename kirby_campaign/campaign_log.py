@@ -376,3 +376,66 @@ def act_of(event: CampaignEvent) -> GmAct | None:
 def needs_person(author: Author, act: GmAct | None, policy: frozenset[GmAct]) -> bool:
     """True only for an AI GM author whose act the campaign says a person must approve."""
     return author.kind is AuthorKind.AI_GM and act is not None and act in policy
+
+
+# ---- does an entry take effect now -----------------------------------------
+
+class Trigger(Enum):
+    """What just happened to a stored entry that might make it take effect."""
+
+    APPENDED = "appended"                # it was recorded
+    SESSION_STARTED = "session_started"  # the GM started a session
+    APPLY_NOW = "apply_now"              # the GM applied this one queued change now
+    PERSON_APPROVED = "person_approved"  # a person approved the AI GM's act it records
+
+
+#: (trigger, timing) -> takes effect, once no person's approval is outstanding. A person's
+#: approval lifts only the person gate: the entry then follows its timing, so an approved
+#: NEXT_SESSION entry still waits for the session (plan 2a ruling A). The GM's apply-now is
+#: the one trigger that overrides the timing (spec 4b: "the GM can apply one queued change
+#: now"). Explicit for every pair: a new Trigger or Timing without its entries fails at import.
+_TAKES_EFFECT: dict[tuple[Trigger, Timing], bool] = {
+    (Trigger.APPENDED, Timing.AT_ONCE): True,
+    (Trigger.APPENDED, Timing.IMMEDIATELY): True,
+    (Trigger.APPENDED, Timing.NEXT_SESSION): False,
+    (Trigger.SESSION_STARTED, Timing.AT_ONCE): False,
+    (Trigger.SESSION_STARTED, Timing.IMMEDIATELY): False,
+    (Trigger.SESSION_STARTED, Timing.NEXT_SESSION): True,
+    (Trigger.APPLY_NOW, Timing.AT_ONCE): True,
+    (Trigger.APPLY_NOW, Timing.IMMEDIATELY): True,
+    (Trigger.APPLY_NOW, Timing.NEXT_SESSION): True,
+    (Trigger.PERSON_APPROVED, Timing.AT_ONCE): True,
+    (Trigger.PERSON_APPROVED, Timing.IMMEDIATELY): True,
+    (Trigger.PERSON_APPROVED, Timing.NEXT_SESSION): False,
+}
+
+
+def _check_effect_table(table: dict[tuple[Trigger, Timing], bool]) -> None:
+    missing = [(t.name, m.name) for t in Trigger for m in Timing if (t, m) not in table]
+    if missing:
+        raise ValueError(f"(trigger, timing) pairs without a takes_effect entry: {missing}")
+
+
+_check_effect_table(_TAKES_EFFECT)
+
+
+def takes_effect(timing: Timing, *, needs_person: bool, approved: bool,
+                 trigger: Trigger) -> bool:
+    """Whether a not-yet-applied entry takes effect on ``trigger``.
+
+    ``needs_person``: the entry records an AI GM's act a person must approve (``needs_person``
+    above); ``approved``: a person has approved it. While a needed approval is outstanding
+    nothing makes it take effect; otherwise the table decides. ``approved`` without
+    ``needs_person``, or ``PERSON_APPROVED`` without ``approved``, is a contradiction and raises.
+    """
+    if not isinstance(timing, Timing):
+        raise ValueError(f"takes_effect: timing {timing!r} is not a Timing")  # noqa: TRY004
+    if not isinstance(trigger, Trigger):
+        raise ValueError(f"takes_effect: trigger {trigger!r} is not a Trigger")  # noqa: TRY004
+    if approved and not needs_person:
+        raise ValueError("takes_effect: approved, but the entry needs no person")
+    if trigger is Trigger.PERSON_APPROVED and not approved:
+        raise ValueError("takes_effect: trigger PERSON_APPROVED, but approved is False")
+    if needs_person and not approved:
+        return False
+    return _TAKES_EFFECT[(trigger, timing)]
