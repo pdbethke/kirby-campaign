@@ -22,6 +22,14 @@ def src(charged: bool, name: str = "Synthetic Gun") -> RealWeaponSource:
 
 
 def wf() -> str:
+    """The first WF group the engine knows. The vocabulary is read from the licensed
+    HERO Designer template, which CI deliberately lacks: skip there, as kirby-combat does."""
+    from kirby_cost.template.hdt_provider import HDTTemplateProvider
+
+    try:
+        HDTTemplateProvider()
+    except Exception as exc:  # noqa: BLE001 - any unusable template means skip
+        pytest.skip(f"no usable KIRBY_COST_HDT: {exc}")
     return wf_vocabulary()[0]
 
 
