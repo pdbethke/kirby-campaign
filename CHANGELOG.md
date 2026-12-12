@@ -11,6 +11,12 @@ Builds on 0.4.0; not yet published.
 - `may_submit` (a GM, or an active `PLAYER` who owns the character).
 - `InstancePin`, `check_campaign_pinnable`, `InstancesUnpinned`.
 
+### Added: xp_ledger (Task 8)
+- `XpKind` (`AWARD`, `ADJUSTMENT`, `ROSTER_BASELINE`), `kind_of`, `check_award` (raises
+  `XpBelowZero` / `XpBelowSpent(would_have, spent)`), `bulk_targets` (ACTIVE only).
+- `XpAwarded` is format version 2: a non-zero amount (negative is a clawback) and a required
+  nullable `session_id`. The 0.4.0 shape is `XpAwardedV1`, read-only, so a stored v1 entry reads.
+
 ### Added: campaign_roles, campaign_log
 - `CampaignRole` (`GM`, `PLAYER`, `SPECTATOR`).
 - `GmAct.ADD_INSTANCE`; `InstanceAdded` (AT_ONCE, act `ADD_INSTANCE`); `ChangeWithdrawn`

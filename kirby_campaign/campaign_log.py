@@ -179,7 +179,11 @@ class VersionRegressed(CampaignEvent):
 
 
 @dataclass(frozen=True)
-class XpAwarded(CampaignEvent):
+class XpAwardedV1(CampaignEvent):
+    """An award as 0.4.0 defined it: positive, with no session. NEVER WRITTEN since 0.5.0 (the
+    ``XpAwarded`` below replaced it); kept so an entry stored under format_version 1 still reads
+    (the registry reads a stored row by its kind AND version)."""
+
     kind: ClassVar[str] = "xp_awarded"
     format_version: ClassVar[int] = 1
     instance_id: str
@@ -189,6 +193,31 @@ class XpAwarded(CampaignEvent):
     def __post_init__(self) -> None:
         require_text("XpAwarded", instance_id=self.instance_id, reason=self.reason)
         _positive("XpAwarded", amount=self.amount)
+
+
+@dataclass(frozen=True)
+class XpAwarded(CampaignEvent):
+    """XP entered an instance's ledger: ``amount`` is a non-zero int (a negative one is a clawback,
+    CHR 7.5's adjustment; ``xp_ledger.kind_of`` names which), ``session_id`` the session it was
+    earned in, or None.
+
+    Format version 2: version 1 allowed only a positive amount and had no session (XpAwardedV1,
+    read-only). The ids are campaign-local text ids, as every event's are."""
+
+    kind: ClassVar[str] = "xp_awarded"
+    format_version: ClassVar[int] = 2
+    instance_id: str
+    amount: int
+    reason: str
+    session_id: str | None
+
+    def __post_init__(self) -> None:
+        require_text("XpAwarded", instance_id=self.instance_id, reason=self.reason)
+        if (not isinstance(self.amount, int) or isinstance(self.amount, bool)
+                or self.amount == 0):
+            raise ValueError(f"XpAwarded: amount must be a non-zero integer, got {self.amount!r}")
+        if self.session_id is not None:
+            require_text("XpAwarded", session_id=self.session_id)
 
 
 @dataclass(frozen=True)
@@ -377,6 +406,7 @@ _FOLLOWS_SETTING: dict[type[CampaignEvent], bool] = {
     VersionApproved: True,
     VersionRejected: False,
     VersionRegressed: True,
+    XpAwardedV1: False,
     XpAwarded: False,
     XpRefunded: False,
     Rebased: True,
@@ -395,6 +425,7 @@ _ACTS: dict[type[CampaignEvent], frozenset[GmAct]] = {
     VersionApproved: frozenset({GmAct.APPROVE_VERSION}),
     VersionRejected: frozenset({GmAct.REJECT_VERSION}),
     VersionRegressed: frozenset({GmAct.REGRESS}),
+    XpAwardedV1: frozenset({GmAct.AWARD_XP}),
     XpAwarded: frozenset({GmAct.AWARD_XP}),
     XpRefunded: frozenset({GmAct.REFUND_XP}),
     Rebased: frozenset({GmAct.REBASE}),

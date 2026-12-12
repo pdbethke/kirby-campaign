@@ -27,6 +27,7 @@ from kirby_campaign.campaign_log import (
     VersionRejected,
     VersionSubmitted,
     XpAwarded,
+    XpAwardedV1,
     XpOnRegression,
     XpRefunded,
     acts_of,
@@ -44,7 +45,9 @@ SAMPLES = [
     VersionRejected("inst-1", 2, "over budget"),
     VersionRegressed("inst-1", 1, XpOnRegression.REFUND),
     VersionRegressed("inst-1", 1, XpOnRegression.FORFEIT),
-    XpAwarded("inst-1", 5, "session 3"),
+    XpAwarded("inst-1", 5, "session 3", "session-1"),
+    XpAwarded("inst-1", -2, "fix", None),
+    XpAwardedV1("inst-1", 5, "session 3"),
     XpRefunded("inst-1", 5, "regressed"),
     Rebased("inst-1", 3, 4),
     ModeSwitched(None, InheritanceMode.PINNED, None),
@@ -134,9 +137,9 @@ def test_every_field_is_required_no_defaults():
 
 def test_validation():
     with pytest.raises(ValueError, match="instance_id"):
-        XpAwarded(" ", 1, "r")
+        XpAwarded(" ", 1, "r", None)
     with pytest.raises(ValueError, match="amount"):
-        XpAwarded("i", 0, "r")
+        XpAwarded("i", 0, "r", None)
     with pytest.raises(ValueError, match="amount"):
         XpRefunded("i", -1, "r")
     with pytest.raises(ValueError, match="version_number"):
@@ -159,7 +162,7 @@ def test_acts_of():
     assert acts_of(VersionRejected("i", 1, "r")) == {G.REJECT_VERSION}
     assert acts_of(VersionRegressed("i", 1, XpOnRegression.REFUND)) == {G.REGRESS, G.REFUND_XP}
     assert acts_of(VersionRegressed("i", 1, XpOnRegression.FORFEIT)) == {G.REGRESS}
-    assert acts_of(XpAwarded("i", 1, "r")) == {G.AWARD_XP}
+    assert acts_of(XpAwarded("i", 1, "r", None)) == {G.AWARD_XP}
     assert acts_of(XpRefunded("i", 1, "r")) == {G.REFUND_XP}
     assert acts_of(Rebased("i", 1, 2)) == {G.REBASE}
     assert acts_of(ModeSwitched(None, InheritanceMode.LIVE, None)) == {G.SWITCH_MODE}
@@ -167,7 +170,7 @@ def test_acts_of():
     assert acts_of(VersionSubmitted("i", 1, 1)) == frozenset()
     assert acts_of(AiGmActApproved(1)) == frozenset()
     assert acts_of(AiGmActRefused(1, "r")) == frozenset()
-    assert isinstance(acts_of(XpAwarded("i", 1, "r")), frozenset)
+    assert isinstance(acts_of(XpAwarded("i", 1, "r", None)), frozenset)
 
 
 def test_every_regression_choice_has_an_acts_entry():
