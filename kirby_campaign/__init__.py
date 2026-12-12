@@ -46,7 +46,7 @@ from kirby_campaign.campaign_log import (
     to_wire,
     when_it_applies,
 )
-from kirby_campaign.campaign_roles import CampaignRole
+from kirby_campaign.campaign_roles import CampaignRole, MemberStatus
 from kirby_campaign.history import (
     CONDITION_KINDS,
     HISTORY_OUTCOMES,
@@ -237,6 +237,7 @@ __all__ = [
     "CampaignLayer",
     "CampaignNotes",
     "CampaignRole",
+    "MemberStatus",
     "Cause",
     "Chain",
     "ChainStep",

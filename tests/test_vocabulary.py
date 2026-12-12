@@ -131,3 +131,8 @@ def test_the_scan_actually_reads_files() -> None:
     tracked = _tracked_files()
     assert len(tracked) > 5, tracked
     assert any(f.endswith(".py") for f in tracked)
+
+
+def test_member_status_is_active_or_removed():
+    from kirby_campaign import MemberStatus
+    assert [s.value for s in MemberStatus] == ["active", "removed"]

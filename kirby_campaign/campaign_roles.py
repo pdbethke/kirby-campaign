@@ -12,3 +12,12 @@ class CampaignRole(Enum):
     GM = "gm"
     PLAYER = "player"
     SPECTATOR = "spectator"
+
+
+class MemberStatus(Enum):
+    """Where a person or AI GM stands in a campaign's member list. Removal is soft: the row stays,
+    so a re-add reactivates it. (Who a holder IS, a person or an AI GM, is kirby-command's
+    ``ActorKind``, which the service's ``holder_kind`` column already stores.)"""
+
+    ACTIVE = "active"
+    REMOVED = "removed"
