@@ -140,3 +140,16 @@ def test_an_entry_stored_as_version_1_still_reads():
 def test_the_award_event_refuses_bad_fields(make):
     with pytest.raises(ValueError, match="XpAwarded"):
         make()
+
+
+def test_a_positive_award_is_never_refused_by_the_floor_or_the_spend():
+    """CHR 7.5: the rule stops a clawback below zero or below spend. A ledger that regression
+    forfeits put below its published spend must be able to receive awards."""
+    check_award(amount=3, awarded=10, forfeited=8, published_cost=10)  # under water: 2 < 10
+    check_award(amount=1, awarded=0, forfeited=0, published_cost=10)
+
+
+def test_a_clawback_on_an_under_water_ledger_still_refuses_naming_both_numbers():
+    with pytest.raises(XpBelowSpent) as caught:
+        check_award(amount=-1, awarded=10, forfeited=8, published_cost=10)
+    assert (caught.value.would_have, caught.value.spent) == (1, 10)

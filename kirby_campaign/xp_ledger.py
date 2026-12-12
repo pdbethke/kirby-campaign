@@ -77,8 +77,12 @@ def check_award(*, amount: int, awarded: int, forfeited: int, published_cost: in
     (``xp_forfeit``), ``published_cost`` the ``xp_cost`` of its published version (None: none is
     published, spending nothing; it may be negative, a sell-back). The floor is asked first:
     ``XpBelowZero`` when ``awarded + amount < 0``; then ``XpBelowSpent(would_have, spent)`` when
-    ``awarded + amount - forfeited < published_cost``. Only a clawback can fail either on a ledger
-    that was sound before it, and an entry that cannot is simply not refused. ``amount`` of 0 and
+    ``awarded + amount - forfeited < published_cost``.
+
+    BOTH CHECKS BIND ONLY A REDUCTION (``amount < 0``). CHR 7.5's rule stops a clawback below zero
+    or below what the instance has spent; it is not a gate on adding XP. A ledger that regression
+    forfeits put below its published spend must be able to receive awards (a positive entry only
+    moves it toward sound), so a positive ``amount`` is never refused here. ``amount`` of 0 and
     non-integers are a plain ``ValueError``."""
     _int("check_award", amount=amount, awarded=awarded, forfeited=forfeited)
     if published_cost is not None:
@@ -87,6 +91,8 @@ def check_award(*, amount: int, awarded: int, forfeited: int, published_cost: in
         raise ValueError("check_award: amount must not be 0")
     if forfeited < 0:
         raise ValueError(f"check_award: forfeited ({forfeited}) may not be negative")
+    if amount > 0:
+        return
     total = awarded + amount
     if total < 0:
         raise XpBelowZero(total)
