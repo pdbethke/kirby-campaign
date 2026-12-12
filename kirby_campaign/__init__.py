@@ -125,6 +125,13 @@ from kirby_campaign.real_weapons import (
     state_real_weapon,
     weapon_groups_in_fight,
 )
+from kirby_campaign.roster import (
+    NotRosterable,
+    RosterRefusal,
+    RosterStatus,
+    check_add_pin,
+    check_rosterable,
+)
 from kirby_campaign.rulings import RulingRecord, rulings_in_fight
 from kirby_campaign.team import (
     TEAM_TYPES,
@@ -238,6 +245,11 @@ __all__ = [
     "CampaignNotes",
     "CampaignRole",
     "MemberStatus",
+    "NotRosterable",
+    "RosterRefusal",
+    "RosterStatus",
+    "check_add_pin",
+    "check_rosterable",
     "Cause",
     "Chain",
     "ChainStep",

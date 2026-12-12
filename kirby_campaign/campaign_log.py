@@ -287,15 +287,24 @@ class AiGmActRefused(CampaignEvent):
 class InstanceAdded(CampaignEvent):
     """A character (``base_id``, a codex id) was admitted to the campaign as ``instance_id``.
     AT_ONCE: admitting a character changes no rule and no build, so it does not wait for the
-    session; its act is ``ADD_INSTANCE``, so an AI GM's add can still wait for a person."""
+    session; its act is ``ADD_INSTANCE``, so an AI GM's add can still wait for a person.
+
+    ``baseline_xp`` is the experience the base's build states (CHR §7.5), read when the add is
+    made: admission carries it into the campaign's XP ledger. It is IN the entry so that what a
+    person approves, and what admission writes, is the entry alone (as ``ModeSwitched`` carries
+    its pin): the consumer applying it has no codex to ask. Any int; 0 writes nothing."""
 
     kind: ClassVar[str] = "instance_added"
     format_version: ClassVar[int] = 1
     instance_id: str
     base_id: str
+    baseline_xp: int
 
     def __post_init__(self) -> None:
         require_text("InstanceAdded", instance_id=self.instance_id, base_id=self.base_id)
+        if not isinstance(self.baseline_xp, int) or isinstance(self.baseline_xp, bool):
+            raise ValueError(  # noqa: TRY004
+                f"InstanceAdded: baseline_xp must be an int, got {self.baseline_xp!r}")
 
 
 @dataclass(frozen=True)
