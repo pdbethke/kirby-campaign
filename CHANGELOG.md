@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0
+
+Plan 2b-1 of the kirby-api lift: the rules 2a left in kirby-campaign-service (R5-R7).
+Builds on 0.4.0; not yet published.
+
+### Added: pending
+- `PendingEntry`, `Blocker`, `blocking_entry`, `blocking_campaign_switch`, `what_unblocks`;
+  `INSTANCE_CHANGES` / `VERSION_CHANGES` move here from the service.
+- `may_submit` (a GM, or an active `PLAYER` who owns the character).
+- `InstancePin`, `check_campaign_pinnable`, `InstancesUnpinned`.
+
+### Added: campaign_roles, campaign_log
+- `CampaignRole` (`GM`, `PLAYER`, `SPECTATOR`).
+- `GmAct.ADD_INSTANCE`; `InstanceAdded` (AT_ONCE, act `ADD_INSTANCE`); `ChangeWithdrawn`
+  (control kind, AT_ONCE); `may_withdraw` / `NotWithdrawable`.
+
 ## 0.4.0
 
 Plan 2a of the kirby-api lift (campaign storage, campaign log, character

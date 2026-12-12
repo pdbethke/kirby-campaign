@@ -15,8 +15,11 @@ from kirby_campaign.campaign_log import (
     Author,
     AuthorKind,
     ChangeAppliedNow,
+    ChangeWithdrawn,
     GmAct,
+    InstanceAdded,
     ModeSwitched,
+    NotWithdrawable,
     Rebased,
     Timing,
     VersionApproved,
@@ -28,6 +31,7 @@ from kirby_campaign.campaign_log import (
     XpRefunded,
     acts_of,
     from_wire,
+    may_withdraw,
     needs_person,
     to_wire,
     when_it_applies,
@@ -50,6 +54,8 @@ SAMPLES = [
     ChangeAppliedNow(7),
     AiGmActApproved(7),
     AiGmActRefused(7, "needs the table"),
+    InstanceAdded("inst-2", "codex-9"),
+    ChangeWithdrawn(7, "changed my mind"),
 ]
 
 TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
@@ -64,6 +70,8 @@ TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
     "change_applied_now": (Timing.AT_ONCE, Timing.AT_ONCE),
     "ai_gm_act_approved": (Timing.AT_ONCE, Timing.AT_ONCE),
     "ai_gm_act_refused": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "instance_added": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "change_withdrawn": (Timing.AT_ONCE, Timing.AT_ONCE),
 }
 
 
@@ -380,3 +388,59 @@ def test_every_regression_choice_has_a_consequence():
 def test_regression_xp_refuses_what_it_cannot_read(kw):
     with pytest.raises(ValueError, match="regression_xp"):
         cl.regression_xp(**kw)
+
+
+# ---- 2b-1: the gated add and withdraw ---------------------------------------
+
+def test_every_registered_kind_is_covered_including_the_new_ones():
+    cl._check_covered(cl.EVENT_TYPES, cl._ACTS, cl._FOLLOWS_SETTING)
+    assert {InstanceAdded, ChangeWithdrawn} <= set(cl.EVENT_TYPES)
+    assert {InstanceAdded, ChangeWithdrawn} <= set(cl._ACTS) & set(cl._FOLLOWS_SETTING)
+
+
+def test_adding_an_instance_is_the_add_instance_act_and_withdrawing_is_no_act():
+    assert acts_of(InstanceAdded("i", "b")) == {GmAct.ADD_INSTANCE}
+    assert acts_of(ChangeWithdrawn(1, "r")) == frozenset()
+
+
+@pytest.mark.parametrize("kind,expected", [(AuthorKind.AI_GM, True), (AuthorKind.PERSON, False),
+                                           (AuthorKind.SYSTEM, False)])
+def test_an_ai_gms_add_waits_for_a_person_when_the_policy_names_add_instance(kind, expected):
+    acts = acts_of(InstanceAdded("i", "b"))
+    assert needs_person(Author("x", kind), acts, frozenset({GmAct.ADD_INSTANCE})) is expected
+    assert needs_person(Author("x", kind), acts, frozenset({GmAct.AWARD_XP})) is False
+
+
+@pytest.mark.parametrize("make", [lambda: InstanceAdded("", "b"), lambda: InstanceAdded("i", " "),
+                                  lambda: ChangeWithdrawn(0, "r"), lambda: ChangeWithdrawn(1, "")])
+def test_the_new_events_refuse_blank_or_nonpositive_fields(make):
+    with pytest.raises(ValueError):
+        make()
+
+
+PERSON = Author("peter", AuthorKind.PERSON)
+
+
+def test_the_author_may_withdraw_their_own_pending_entry():
+    may_withdraw(entry_author=PERSON, withdrawer=Author("peter", AuthorKind.PERSON),
+                 entry_pending=True)
+
+
+@pytest.mark.parametrize("entry_author,withdrawer,pending,match", [
+    (PERSON, PERSON, False, "not pending"),
+    (Author("gm-bot", AuthorKind.AI_GM), Author("gm-bot", AuthorKind.AI_GM), True, "not a person"),
+    (Author("sys", AuthorKind.SYSTEM), Author("sys", AuthorKind.SYSTEM), True, "not a person"),
+    (PERSON, Author("someone", AuthorKind.PERSON), True, "only the person who wrote"),
+    (PERSON, Author("peter", AuthorKind.AI_GM), True, "cannot withdraw"),
+])
+def test_may_withdraw_refuses(entry_author, withdrawer, pending, match):
+    with pytest.raises(NotWithdrawable, match=match) as e:
+        may_withdraw(entry_author=entry_author, withdrawer=withdrawer, entry_pending=pending)
+    assert e.value.reason
+
+
+def test_may_withdraw_requires_real_arguments():
+    with pytest.raises(ValueError):
+        may_withdraw(entry_author="peter", withdrawer=PERSON, entry_pending=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        may_withdraw(entry_author=PERSON, withdrawer=PERSON, entry_pending="yes")  # type: ignore[arg-type]

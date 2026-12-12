@@ -1,0 +1,162 @@
+"""What blocks an act while a change waits in the campaign log, who may submit, what a campaign
+switch to PINNED needs.
+
+Lifted from kirby-campaign-service (plan 2b-1, R5-R7) so the rules sit with the vocabulary they
+read: ``PendingEntry`` is the plain-value mirror of a stored log entry, carrying only what these
+rules look at. PURE: the service loads its pending entries, maps them, and asks.
+"""
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+from kirby_campaign._checks import require_text
+from kirby_campaign.campaign_log import (
+    ModeSwitched,
+    Rebased,
+    VersionApproved,
+    VersionRegressed,
+    VersionRejected,
+)
+from kirby_campaign.campaign_roles import CampaignRole
+from kirby_campaign.versions import InheritanceMode, PinRequired, require_pin_when_pinned
+
+#: The log kinds that change an instance's versions: at most one of them pending per instance.
+#: (``XpRefunded`` is a SYSTEM record, AT_ONCE, so it is never pending and needs no place here.)
+VERSION_CHANGES = frozenset({VersionApproved.kind, VersionRejected.kind, VersionRegressed.kind})
+#: Every kind that changes what an instance is or reads: its versions, its mode and pin, its
+#: rebase. At most one pending per instance, and none while a switch of the campaign's mode is
+#: pending (that switch changes what every inheriting instance reads).
+INSTANCE_CHANGES = VERSION_CHANGES | {ModeSwitched.kind, Rebased.kind}
+
+
+@dataclass(frozen=True)
+class PendingEntry:
+    """A log entry that has not taken effect: its position, its event kind, the instance it
+    names (None for the campaign's own), and whether it waits for a person's approval."""
+
+    sequence: int
+    kind: str
+    instance_id: str | None
+    waiting_for_person: bool
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.sequence, int) or isinstance(self.sequence, bool) or self.sequence < 1:
+            raise ValueError(f"PendingEntry: sequence must be an integer of 1 or more, got "
+                             f"{self.sequence!r}")
+        require_text("PendingEntry", kind=self.kind)
+        if self.instance_id is not None:
+            require_text("PendingEntry", instance_id=self.instance_id)
+        if not isinstance(self.waiting_for_person, bool):
+            raise ValueError(  # noqa: TRY004
+                f"PendingEntry: waiting_for_person must be a bool, got {self.waiting_for_person!r}")
+
+
+BlockCode = Literal["mode_change_pending", "version_change_pending", "instance_change_pending"]
+
+
+@dataclass(frozen=True)
+class Blocker:
+    """The pending entry that blocks an act, and the refusal code the caller reports."""
+
+    entry: PendingEntry
+    code: BlockCode
+
+
+def is_campaign_switch(entry: PendingEntry) -> bool:
+    """A switch of the campaign's own mode (``ModeSwitched`` naming no instance)."""
+    return entry.kind == ModeSwitched.kind and entry.instance_id is None
+
+
+def blocking_entry(pending: Sequence[PendingEntry], *, instance_id: str) -> Blocker | None:
+    """What blocks an act on ``instance_id``: a waiting switch of the campaign's mode blocks
+    every instance (``mode_change_pending``); else a waiting change of this instance
+    (``INSTANCE_CHANGES``) blocks it (``version_change_pending``). None when nothing does."""
+    require_text("blocking_entry", instance_id=instance_id)
+    for e in pending:
+        if is_campaign_switch(e):
+            return Blocker(e, "mode_change_pending")
+    for e in pending:
+        if e.instance_id == instance_id and e.kind in INSTANCE_CHANGES:
+            return Blocker(e, "version_change_pending")
+    return None
+
+
+def blocking_campaign_switch(pending: Sequence[PendingEntry]) -> Blocker | None:
+    """What blocks a switch of the campaign's mode, the first waiting entry in order: another
+    switch (``mode_change_pending``) or any instance change (``instance_change_pending``)."""
+    for e in pending:
+        if is_campaign_switch(e):
+            return Blocker(e, "mode_change_pending")
+        if e.kind in INSTANCE_CHANGES:
+            return Blocker(e, "instance_change_pending")
+    return None
+
+
+def what_unblocks(entry: PendingEntry) -> str:
+    """What the GM can do about a pending entry that blocks an act: an AI GM's act waiting for
+    a person is approved or refused by one; anything else (a change queued for the session) can
+    only be applied now, since nobody can refuse a person's own entry."""
+    if entry.waiting_for_person:
+        return "a person approves or refuses it first"
+    return "apply it now first"
+
+
+def may_submit(*, is_gm: bool, member_role: CampaignRole | None, actor_sub: str,
+               owner_sub: str) -> bool:
+    """Who may submit a version of a character (2a P6): a GM of the campaign, or an ACTIVE
+    ``PLAYER`` member whose sub is the character's owner. ``member_role`` is None for no active
+    membership (never a member, or removed): that is nobody."""
+    if not isinstance(is_gm, bool):
+        raise ValueError(f"may_submit: is_gm {is_gm!r} is not a bool")  # noqa: TRY004
+    if member_role is not None and not isinstance(member_role, CampaignRole):
+        raise ValueError(f"may_submit: member_role {member_role!r} is not a CampaignRole or None")
+    require_text("may_submit", actor_sub=actor_sub, owner_sub=owner_sub)
+    if is_gm:
+        return True
+    return member_role is CampaignRole.PLAYER and actor_sub == owner_sub
+
+
+@dataclass(frozen=True)
+class InstancePin:
+    """What a pin check reads of an instance: its own mode (None: it inherits the campaign's)
+    and its stored pin (None: unpinned)."""
+
+    instance_id: str
+    mode: InheritanceMode | None
+    pinned: int | None
+
+    def __post_init__(self) -> None:
+        require_text("InstancePin", instance_id=self.instance_id)
+        if self.mode is not None and not isinstance(self.mode, InheritanceMode):
+            raise ValueError(f"InstancePin: mode {self.mode!r} is not an InheritanceMode or None")
+        if self.pinned is not None and (not isinstance(self.pinned, int)
+                                        or isinstance(self.pinned, bool) or self.pinned < 1):
+            raise ValueError(f"InstancePin: pinned must be an integer of 1 or more or None, "
+                             f"got {self.pinned!r}")
+
+
+class InstancesUnpinned(ValueError):
+    """The campaign cannot read PINNED: these instances inherit its mode and have no pin."""
+
+    def __init__(self, ids: Sequence[str]) -> None:
+        self.ids = tuple(ids)
+        super().__init__(f"these instances inherit the campaign's mode and have no pinned base "
+                         f"version: {', '.join(self.ids)}; pin each first")
+
+
+def check_campaign_pinnable(instances: Sequence[InstancePin]) -> None:
+    """A campaign may switch to PINNED only when every instance that INHERITS its mode has a
+    pin (an instance stating its own mode is unaffected). Raises ``InstancesUnpinned`` naming
+    every one that has none, in the order given."""
+    unpinned = []
+    for i in instances:
+        if i.mode is not None:
+            continue
+        try:
+            require_pin_when_pinned(InheritanceMode.PINNED, i.pinned)
+        except PinRequired:
+            unpinned.append(i.instance_id)
+    if unpinned:
+        raise InstancesUnpinned(unpinned)

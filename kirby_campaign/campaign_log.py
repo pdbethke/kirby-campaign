@@ -59,6 +59,7 @@ class GmAct(Enum):
     REBASE = "rebase"
     SWITCH_MODE = "switch_mode"
     APPLY_NOW = "apply_now"
+    ADD_INSTANCE = "add_instance"
 
 
 class AuthorKind(Enum):
@@ -282,6 +283,36 @@ class AiGmActRefused(CampaignEvent):
         require_text("AiGmActRefused", reason=self.reason)
 
 
+@dataclass(frozen=True)
+class InstanceAdded(CampaignEvent):
+    """A character (``base_id``, a codex id) was admitted to the campaign as ``instance_id``.
+    AT_ONCE: admitting a character changes no rule and no build, so it does not wait for the
+    session; its act is ``ADD_INSTANCE``, so an AI GM's add can still wait for a person."""
+
+    kind: ClassVar[str] = "instance_added"
+    format_version: ClassVar[int] = 1
+    instance_id: str
+    base_id: str
+
+    def __post_init__(self) -> None:
+        require_text("InstanceAdded", instance_id=self.instance_id, base_id=self.base_id)
+
+
+@dataclass(frozen=True)
+class ChangeWithdrawn(CampaignEvent):
+    """The person who submitted a pending entry took it back (``may_withdraw``). A control
+    kind, like ``AiGmActRefused``: a record, AT_ONCE, and not itself a GM act."""
+
+    kind: ClassVar[str] = "change_withdrawn"
+    format_version: ClassVar[int] = 1
+    entry_sequence: int
+    reason: str
+
+    def __post_init__(self) -> None:
+        _positive("ChangeWithdrawn", entry_sequence=self.entry_sequence)
+        require_text("ChangeWithdrawn", reason=self.reason)
+
+
 # ---- wire format -----------------------------------------------------------
 
 def _enum_of(hint: Any) -> type[Enum] | None:
@@ -339,6 +370,8 @@ _FOLLOWS_SETTING: dict[type[CampaignEvent], bool] = {
     ChangeAppliedNow: False,
     AiGmActApproved: False,
     AiGmActRefused: False,
+    InstanceAdded: False,
+    ChangeWithdrawn: False,
 }
 
 #: Per kind: the GM acts its event records (empty: not a GM act). Explicit for every class: a
@@ -355,6 +388,8 @@ _ACTS: dict[type[CampaignEvent], frozenset[GmAct]] = {
     ChangeAppliedNow: frozenset({GmAct.APPLY_NOW}),
     AiGmActApproved: frozenset(),
     AiGmActRefused: frozenset(),
+    InstanceAdded: frozenset({GmAct.ADD_INSTANCE}),
+    ChangeWithdrawn: frozenset(),
 }
 
 #: A regression's XP choice is a GM act of its own: refunding the spent XP is REFUND_XP (spec
@@ -513,3 +548,33 @@ def takes_effect(timing: Timing, *, needs_person: bool, approved: bool,
     if needs_person and not approved:
         return False
     return _TAKES_EFFECT[(trigger, timing)]
+
+
+# ---- withdrawing a pending entry --------------------------------------------
+
+class NotWithdrawable(ValueError):
+    """An entry that cannot be withdrawn by this person; ``reason`` says why."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(reason)
+
+
+def may_withdraw(*, entry_author: Author, withdrawer: Author, entry_pending: bool) -> None:
+    """Whether ``withdrawer`` may take back an entry. Only a PENDING entry (one that has taken
+    effect is history), submitted by a PERSON (an AI GM's act is approved or refused by a
+    person, never withdrawn; a system record is not anyone's to withdraw), and only by that same
+    person. Passes silently; otherwise raises ``NotWithdrawable`` naming which refusal."""
+    for name, a in (("entry_author", entry_author), ("withdrawer", withdrawer)):
+        if not isinstance(a, Author):
+            raise ValueError(f"may_withdraw: {name} {a!r} is not an Author")  # noqa: TRY004
+    if not isinstance(entry_pending, bool):
+        raise ValueError(f"may_withdraw: entry_pending {entry_pending!r} is not a bool")  # noqa: TRY004
+    if not entry_pending:
+        raise NotWithdrawable("the entry is not pending: it has already taken effect")
+    if entry_author.kind is not AuthorKind.PERSON:
+        raise NotWithdrawable(f"the entry was written by {entry_author.kind.value}, not a person")
+    if withdrawer.kind is not AuthorKind.PERSON:
+        raise NotWithdrawable(f"{withdrawer.kind.value} cannot withdraw an entry")
+    if withdrawer.id != entry_author.id:
+        raise NotWithdrawable("only the person who wrote the entry can withdraw it")
