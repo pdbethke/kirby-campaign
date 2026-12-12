@@ -47,7 +47,7 @@ from kirby_campaign.campaign_log import (
     to_wire,
     when_it_applies,
 )
-from kirby_campaign.campaign_roles import CampaignRole, MemberStatus
+from kirby_campaign.campaign_roles import CampaignRole, FightPurpose, MemberStatus, may_fight_in
 from kirby_campaign.history import (
     CONDITION_KINDS,
     HISTORY_OUTCOMES,
@@ -266,6 +266,7 @@ __all__ = [
     "EncounterHook",
     "EndRelation",
     "EntityRef",
+    "FightPurpose",
     "GmAct",
     "HistoryChanges",
     "HistoryVerdict",
@@ -283,6 +284,7 @@ __all__ = [
     "Leave",
     "LeaveOffice",
     "MemberStatus",
+    "may_fight_in",
     "Membership",
     "ModeSwitched",
     "NewRelation",

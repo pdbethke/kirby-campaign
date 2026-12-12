@@ -19,6 +19,8 @@ Builds on 0.4.0; not yet published.
 
 ### Added: campaign_roles, campaign_log
 - `CampaignRole` (`GM`, `PLAYER`, `SPECTATOR`).
+- `FightPurpose` (`ARENA`, `TEST_FIGHTS`; `title`, `fixed_fields`, `archivable`) and `may_fight_in`:
+  who may start a fight in which campaign (Task 10).
 - `GmAct.ADD_INSTANCE`; `InstanceAdded` (AT_ONCE, act `ADD_INSTANCE`); `ChangeWithdrawn`
   (control kind, AT_ONCE); `may_withdraw` / `NotWithdrawable`.
 
