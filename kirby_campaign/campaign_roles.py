@@ -31,18 +31,13 @@ class FightPurpose(Enum):
     * ``TEST_FIGHTS``: automated tests and harness runs, an operator's.
 
     Both are ordinary campaigns apart from what is stated here. The order of the members is the
-    lobby's order. A title is the purpose's own name, spelled from its value, so no consumer's
-    wording is stored; genre and template are NOT here (they were one project's values): whoever
-    provisions the campaigns states them.
+    lobby's order. Titles, genre and template are NOT here (they were one project's values, the
+    no-defaults rule): whoever provisions the campaigns states them, and a campaign's name is the
+    one it was given.
     """
 
     ARENA = "arena"
     TEST_FIGHTS = "test_fights"
-
-    @property
-    def title(self) -> str:
-        """The campaign's name as the lobby shows it: ``Arena``, ``Test fights``."""
-        return self.value.replace("_", " ").capitalize()
 
     @property
     def fixed_fields(self) -> tuple[str, ...]:

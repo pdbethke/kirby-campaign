@@ -16,10 +16,6 @@ def test_a_fight_campaign_names_what_it_keeps_fixed():
         assert purpose.archivable is False
 
 
-def test_the_title_is_the_purposes_own_name():
-    assert [p.title for p in FightPurpose] == ["Arena", "Test fights"]
-
-
 def _may(purpose, *, op=False, gm=False, active=False):
     return may_fight_in(purpose=purpose, is_operator=op, is_gm=gm, membership_active=active)
 
