@@ -10,6 +10,7 @@ from kirby_campaign import (
     RosterRefusal,
     RosterStatus,
     check_add_pin,
+    check_may_add,
     check_rosterable,
 )
 from kirby_campaign.versions import InheritanceMode, PinRefused, PinRequired
@@ -82,3 +83,16 @@ def test_an_add_in_a_pinned_campaign_states_its_pin_and_a_live_one_none():
         check_add_pin(InheritanceMode.PINNED, 0)
     with pytest.raises(ValueError):
         check_add_pin(None, None)  # type: ignore[arg-type]
+
+
+def test_who_may_add_at_all_is_asked_on_its_own():
+    """A caller who is neither a GM nor an active player is refused before anything about the base
+    is read."""
+    check_may_add(is_gm=True, member_role=None)
+    check_may_add(is_gm=False, member_role=CampaignRole.PLAYER)
+    for role in (None, CampaignRole.SPECTATOR):
+        with pytest.raises(NotRosterable) as refused:
+            check_may_add(is_gm=False, member_role=role)
+        assert refused.value.reason is RosterRefusal.NOT_A_PLAYER
+    with pytest.raises(ValueError):
+        check_may_add(is_gm=1, member_role=None)  # type: ignore[arg-type]

@@ -30,9 +30,17 @@ def entry(seq, kind, instance_id, waiting=False):
     return PendingEntry(seq, kind, instance_id, waiting)
 
 
-def test_instance_changes_are_the_version_changes_plus_mode_and_rebase():
+def test_instance_changes_are_the_version_changes_plus_mode_rebase_and_add():
     assert VERSION_CHANGES == {"version_approved", "version_rejected", "version_regressed"}
-    assert INSTANCE_CHANGES == VERSION_CHANGES | {"mode_switched", "rebased"}
+    assert INSTANCE_CHANGES == VERSION_CHANGES | {"mode_switched", "rebased", "instance_added"}
+
+
+def test_a_waiting_add_blocks_a_switch_of_the_campaigns_mode():
+    """An add waiting for a person names an instance whose mode and pin the switch would change
+    under it (its pin is in its entry): the switch waits until a person approves or refuses it."""
+    e = entry(3, "instance_added", "i1", waiting=True)
+    assert blocking_campaign_switch([e]) == Blocker(e, "instance_change_pending")
+    assert what_unblocks(e) == "a person approves or refuses it first"
 
 
 def test_pending_entry_refuses_bad_values():

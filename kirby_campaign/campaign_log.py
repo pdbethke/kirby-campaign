@@ -289,19 +289,24 @@ class InstanceAdded(CampaignEvent):
     AT_ONCE: admitting a character changes no rule and no build, so it does not wait for the
     session; its act is ``ADD_INSTANCE``, so an AI GM's add can still wait for a person.
 
-    ``baseline_xp`` is the experience the base's build states (CHR §7.5), read when the add is
-    made: admission carries it into the campaign's XP ledger. It is IN the entry so that what a
-    person approves, and what admission writes, is the entry alone (as ``ModeSwitched`` carries
-    its pin): the consumer applying it has no codex to ask. Any int; 0 writes nothing."""
+    ``pin`` is the base version the instance reads in a PINNED campaign (None in a LIVE one), and
+    ``baseline_xp`` the experience that version's build states (CHR §7.5), both read when the add
+    is made: admission sets the pin and carries the experience into the campaign's XP ledger.
+    They are IN the entry so that what a person approves, and what admission does, is the entry
+    alone (as ``ModeSwitched`` carries its pin): the consumer applying it has no codex to ask.
+    ``baseline_xp`` is any int; 0 writes nothing."""
 
     kind: ClassVar[str] = "instance_added"
     format_version: ClassVar[int] = 1
     instance_id: str
     base_id: str
+    pin: int | None
     baseline_xp: int
 
     def __post_init__(self) -> None:
         require_text("InstanceAdded", instance_id=self.instance_id, base_id=self.base_id)
+        if self.pin is not None:
+            _positive("InstanceAdded", pin=self.pin)
         if not isinstance(self.baseline_xp, int) or isinstance(self.baseline_xp, bool):
             raise ValueError(  # noqa: TRY004
                 f"InstanceAdded: baseline_xp must be an int, got {self.baseline_xp!r}")

@@ -130,6 +130,7 @@ from kirby_campaign.roster import (
     RosterRefusal,
     RosterStatus,
     check_add_pin,
+    check_may_add,
     check_rosterable,
 )
 from kirby_campaign.rulings import RulingRecord, rulings_in_fight
@@ -249,6 +250,7 @@ __all__ = [
     "RosterRefusal",
     "RosterStatus",
     "check_add_pin",
+    "check_may_add",
     "check_rosterable",
     "Cause",
     "Chain",

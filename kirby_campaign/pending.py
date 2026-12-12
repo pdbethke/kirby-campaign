@@ -13,6 +13,7 @@ from typing import Literal
 
 from kirby_campaign._checks import require_text
 from kirby_campaign.campaign_log import (
+    InstanceAdded,
     ModeSwitched,
     Rebased,
     VersionApproved,
@@ -26,9 +27,10 @@ from kirby_campaign.versions import InheritanceMode, PinRequired, require_pin_wh
 #: (``XpRefunded`` is a SYSTEM record, AT_ONCE, so it is never pending and needs no place here.)
 VERSION_CHANGES = frozenset({VersionApproved.kind, VersionRejected.kind, VersionRegressed.kind})
 #: Every kind that changes what an instance is or reads: its versions, its mode and pin, its
-#: rebase. At most one pending per instance, and none while a switch of the campaign's mode is
-#: pending (that switch changes what every inheriting instance reads).
-INSTANCE_CHANGES = VERSION_CHANGES | {ModeSwitched.kind, Rebased.kind}
+#: rebase, its admission (an add carries the pin it will read). At most one pending per instance,
+#: and none while a switch of the campaign's mode is pending (that switch changes what every
+#: inheriting instance reads); a waiting add blocks a switch of the campaign's mode in turn.
+INSTANCE_CHANGES = VERSION_CHANGES | {ModeSwitched.kind, Rebased.kind, InstanceAdded.kind}
 
 
 @dataclass(frozen=True)

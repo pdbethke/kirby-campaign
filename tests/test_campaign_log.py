@@ -54,7 +54,8 @@ SAMPLES = [
     ChangeAppliedNow(7),
     AiGmActApproved(7),
     AiGmActRefused(7, "needs the table"),
-    InstanceAdded("inst-2", "codex-9", 12),
+    InstanceAdded("inst-2", "codex-9", None, 12),
+    InstanceAdded("inst-3", "codex-9", 2, 0),
     ChangeWithdrawn(7, "changed my mind"),
 ]
 
@@ -399,22 +400,24 @@ def test_every_registered_kind_is_covered_including_the_new_ones():
 
 
 def test_adding_an_instance_is_the_add_instance_act_and_withdrawing_is_no_act():
-    assert acts_of(InstanceAdded("i", "b", 0)) == {GmAct.ADD_INSTANCE}
+    assert acts_of(InstanceAdded("i", "b", None, 0)) == {GmAct.ADD_INSTANCE}
     assert acts_of(ChangeWithdrawn(1, "r")) == frozenset()
 
 
 @pytest.mark.parametrize("kind,expected", [(AuthorKind.AI_GM, True), (AuthorKind.PERSON, False),
                                            (AuthorKind.SYSTEM, False)])
 def test_an_ai_gms_add_waits_for_a_person_when_the_policy_names_add_instance(kind, expected):
-    acts = acts_of(InstanceAdded("i", "b", 0))
+    acts = acts_of(InstanceAdded("i", "b", None, 0))
     assert needs_person(Author("x", kind), acts, frozenset({GmAct.ADD_INSTANCE})) is expected
     assert needs_person(Author("x", kind), acts, frozenset({GmAct.AWARD_XP})) is False
 
 
-@pytest.mark.parametrize("make", [lambda: InstanceAdded("", "b", 0),
-                                  lambda: InstanceAdded("i", " ", 0),
-                                  lambda: InstanceAdded("i", "b", True),
-                                  lambda: InstanceAdded("i", "b", None),
+@pytest.mark.parametrize("make", [lambda: InstanceAdded("", "b", None, 0),
+                                  lambda: InstanceAdded("i", " ", None, 0),
+                                  lambda: InstanceAdded("i", "b", None, True),
+                                  lambda: InstanceAdded("i", "b", None, None),
+                                  lambda: InstanceAdded("i", "b", 0, 0),
+                                  lambda: InstanceAdded("i", "b", True, 0),
                                   lambda: ChangeWithdrawn(0, "r"), lambda: ChangeWithdrawn(1, "")])
 def test_the_new_events_refuse_blank_or_nonpositive_fields(make):
     with pytest.raises(ValueError):

@@ -53,6 +53,19 @@ class NotRosterable(ValueError):
         super().__init__(_WORDS[reason])
 
 
+def check_may_add(*, is_gm: bool, member_role: CampaignRole | None) -> None:
+    """Whether the actor may add a character at all, before anything about the base is known: a GM
+    of the campaign, or an active ``PLAYER`` member (``member_role`` None: no active membership).
+    Raises ``NotRosterable(NOT_A_PLAYER)``. ``check_rosterable`` asks it first."""
+    if not isinstance(is_gm, bool):
+        raise ValueError(f"check_may_add: is_gm {is_gm!r} is not a bool")  # noqa: TRY004
+    if member_role is not None and not isinstance(member_role, CampaignRole):
+        raise ValueError(
+            f"check_may_add: member_role {member_role!r} is not a CampaignRole or None")
+    if not is_gm and member_role is not CampaignRole.PLAYER:
+        raise NotRosterable(RosterRefusal.NOT_A_PLAYER)
+
+
 def check_rosterable(*, base_owner_sub: str, actor_sub: str, is_gm: bool,
                      member_role: CampaignRole | None, already_in_campaign: bool) -> None:
     """Whether ``actor_sub`` may add the base ``base_owner_sub`` owns. ``member_role`` is None for
@@ -68,9 +81,8 @@ def check_rosterable(*, base_owner_sub: str, actor_sub: str, is_gm: bool,
         raise ValueError(
             f"check_rosterable: member_role {member_role!r} is not a CampaignRole or None")
     require_text("check_rosterable", base_owner_sub=base_owner_sub, actor_sub=actor_sub)
+    check_may_add(is_gm=is_gm, member_role=member_role)
     if not is_gm:
-        if member_role is not CampaignRole.PLAYER:
-            raise NotRosterable(RosterRefusal.NOT_A_PLAYER)
         if actor_sub != base_owner_sub:
             raise NotRosterable(RosterRefusal.NOT_THE_OWNER)
     if already_in_campaign:
