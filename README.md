@@ -148,6 +148,32 @@ Spec 2026-11-24 section 4. An instance's changes are versions, in djangocms-vers
 
 Both modules are pure: no I/O, no database; the campaign service supplies the numbers and stores the rows.
 
+## The campaign core's rules (0.5.0)
+
+Plan 2b-1 of the kirby-api lift moves the rules the service held into this package, so the service
+stores and calls them and decides nothing. Each is pure; the service supplies the facts.
+
+- **`pending`.** What blocks a change while another waits: `PendingEntry`, `blocking_entry`,
+  `blocking_campaign_switch` and `what_unblocks` (a person approves or refuses an AI GM's act; any other
+  queued change is applied now). `may_submit` says who may file a version (a GM, or an active `PLAYER`
+  who owns the character). `check_campaign_pinnable` refuses a campaign switch to PINNED while an
+  inheriting instance lacks a pin.
+- **`roster`.** An instance is added through the log. `check_may_add`, `check_rosterable` (a player adds
+  only a base they own; no duplicate) and `check_add_pin` (stated in a PINNED campaign, refused in a LIVE
+  one); `RosterStatus`. `InstanceAdded` carries the base's baseline XP and the pin, so the entry alone is
+  what a person approves, and a waiting add blocks a campaign mode switch.
+- **`xp_ledger`.** `XpKind`, `kind_of`, `check_award` (a clawback may not take the ledger below zero or
+  below what the published version spent; a positive award is never refused) and `bulk_targets` (active
+  instances only). `XpAwarded` is format version 2 (a non-zero amount, a nullable `session_id`);
+  version 1 is read-only.
+- **`campaign_roles`.** `CampaignRole`, `MemberStatus`, `FightPurpose` (`ARENA`, `TEST_FIGHTS`) and
+  `may_fight_in`. A purpose names its fixed fields but not a title: whoever provisions a fight campaign
+  states its name.
+- **Withdraw.** `ChangeWithdrawn`, `may_withdraw` and `NotWithdrawable`: a person withdraws their own
+  waiting change.
+
+See the CHANGELOG for the full list. Release: after the plan's whole-branch review, from merged main.
+
 ## A note on content
 
 The **shape** here is publishable. The **teams** are not.

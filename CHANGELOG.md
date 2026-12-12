@@ -2,8 +2,10 @@
 
 ## 0.5.0
 
-Plan 2b-1 of the kirby-api lift: the rules 2a left in kirby-campaign-service (R5-R7).
-Builds on 0.4.0; not yet published.
+Plan 2b-1 of the kirby-api lift: the rules 2a left in kirby-campaign-service (R5-R7), the roster, the
+XP ledger and the fight campaigns' rules. Builds on 0.4.0. Not yet published: it is released from merged
+main after the whole-branch review (Peter, 2026-12-12), before the service's pin
+`kirby-campaign>=0.5.0` can resolve.
 
 ### Added: pending
 - `PendingEntry`, `Blocker`, `blocking_entry`, `blocking_campaign_switch`, `what_unblocks`;
@@ -13,16 +15,25 @@ Builds on 0.4.0; not yet published.
 
 ### Added: xp_ledger (Task 8)
 - `XpKind` (`AWARD`, `ADJUSTMENT`, `ROSTER_BASELINE`), `kind_of`, `check_award` (raises
-  `XpBelowZero` / `XpBelowSpent(would_have, spent)`), `bulk_targets` (ACTIVE only).
+  `XpBelowZero` / `XpBelowSpent(would_have, spent)`; both bind only a reduction, so a ledger that a
+  regression put below its spend can still receive awards), `bulk_targets` (ACTIVE only).
 - `XpAwarded` is format version 2: a non-zero amount (negative is a clawback) and a required
   nullable `session_id`. The 0.4.0 shape is `XpAwardedV1`, read-only, so a stored v1 entry reads.
 
 ### Added: campaign_roles, campaign_log
-- `CampaignRole` (`GM`, `PLAYER`, `SPECTATOR`).
+- `CampaignRole` (`GM`, `PLAYER`, `SPECTATOR`) and `MemberStatus`: the vocabularies the service's
+  membership CHECKs are generated from.
 - `FightPurpose` (`ARENA`, `TEST_FIGHTS`; `fixed_fields`, `archivable`; no title: names are stated by whoever provisions) and `may_fight_in`:
   who may start a fight in which campaign (Task 10).
-- `GmAct.ADD_INSTANCE`; `InstanceAdded` (AT_ONCE, act `ADD_INSTANCE`); `ChangeWithdrawn`
-  (control kind, AT_ONCE); `may_withdraw` / `NotWithdrawable`.
+- `GmAct.ADD_INSTANCE`; `InstanceAdded` (AT_ONCE, act `ADD_INSTANCE`; it carries the base's
+  `baseline_xp` and the add's `pin`, because the entry alone is what a person approves);
+  `ChangeWithdrawn` (control kind, AT_ONCE); `may_withdraw` / `NotWithdrawable`.
+- A waiting `InstanceAdded` blocks a campaign mode switch (the pending-change table).
+
+### Added: roster
+- `RosterStatus`, `RosterRefusal`, `NotRosterable`; `check_may_add` (a GM, or an active `PLAYER`),
+  `check_rosterable` (a player adds only a base they own; no duplicate), `check_add_pin` (a pin is
+  stated in a pinned campaign and refused in a live one).
 
 ## 0.4.0
 
