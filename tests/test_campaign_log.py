@@ -11,16 +11,24 @@ from kirby_campaign import campaign_log as cl
 from kirby_campaign.campaign_log import (
     AiGmActApproved,
     AiGmActRefused,
+    AiGmApprovalsSet,
     AppliesAt,
+    AppliesAtSet,
     Author,
     AuthorKind,
+    BibleWritten,
+    CampaignArchived,
+    CampaignRenamed,
     ChangeAppliedNow,
     ChangeWithdrawn,
     GmAct,
     InstanceAdded,
+    MemberAdded,
+    MemberRemoved,
     ModeSwitched,
     NotWithdrawable,
     Rebased,
+    SettingsArePersons,
     Timing,
     VersionApproved,
     VersionRegressed,
@@ -32,11 +40,13 @@ from kirby_campaign.campaign_log import (
     XpRefunded,
     acts_of,
     from_wire,
+    may_change_settings,
     may_withdraw,
     needs_person,
     to_wire,
     when_it_applies,
 )
+from kirby_campaign.campaign_roles import CampaignRole
 from kirby_campaign.versions import InheritanceMode
 
 SAMPLES = [
@@ -60,6 +70,14 @@ SAMPLES = [
     InstanceAdded("inst-2", "codex-9", None, 12),
     InstanceAdded("inst-3", "codex-9", 2, 0),
     ChangeWithdrawn(7, "changed my mind"),
+    CampaignRenamed("The Long Night"),
+    CampaignArchived(),
+    BibleWritten(),
+    MemberAdded("sub-9", CampaignRole.PLAYER),
+    MemberRemoved("sub-9"),
+    AppliesAtSet(AppliesAt.IMMEDIATELY),
+    AiGmApprovalsSet(frozenset({GmAct.AWARD_XP, GmAct.ADD_MEMBER})),
+    AiGmApprovalsSet(frozenset()),
 ]
 
 TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
@@ -76,6 +94,13 @@ TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
     "ai_gm_act_refused": (Timing.AT_ONCE, Timing.AT_ONCE),
     "instance_added": (Timing.AT_ONCE, Timing.AT_ONCE),
     "change_withdrawn": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "campaign_renamed": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "campaign_archived": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "bible_written": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "member_added": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "member_removed": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "applies_at_set": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "ai_gm_approvals_set": (Timing.AT_ONCE, Timing.AT_ONCE),
 }
 
 
@@ -453,3 +478,71 @@ def test_may_withdraw_requires_real_arguments():
         may_withdraw(entry_author="peter", withdrawer=PERSON, entry_pending=True)  # type: ignore[arg-type]
     with pytest.raises(ValueError):
         may_withdraw(entry_author=PERSON, withdrawer=PERSON, entry_pending="yes")  # type: ignore[arg-type]
+
+
+# ---- 2b-2: rename, archive, bible, membership, settings --------------------
+
+def test_new_gm_acts_exist():
+    for name in ("RENAME_CAMPAIGN", "ARCHIVE_CAMPAIGN", "WRITE_BIBLE", "ADD_MEMBER",
+                 "REMOVE_MEMBER"):
+        assert GmAct[name].value == name.lower()
+
+
+def test_new_events_record_their_acts_and_settings_record_none():
+    assert acts_of(CampaignRenamed("n")) == {GmAct.RENAME_CAMPAIGN}
+    assert acts_of(CampaignArchived()) == {GmAct.ARCHIVE_CAMPAIGN}
+    assert acts_of(BibleWritten()) == {GmAct.WRITE_BIBLE}
+    assert acts_of(MemberAdded("s", CampaignRole.GM)) == {GmAct.ADD_MEMBER}
+    assert acts_of(MemberRemoved("s")) == {GmAct.REMOVE_MEMBER}
+    assert acts_of(AppliesAtSet(AppliesAt.NEXT_SESSION)) == frozenset()
+    assert acts_of(AiGmApprovalsSet(frozenset({GmAct.AWARD_XP}))) == frozenset()
+
+
+def test_gated_acts_need_a_person_when_an_ai_gm_does_them():
+    ai = Author("ai-1", AuthorKind.AI_GM)
+    for act in (GmAct.RENAME_CAMPAIGN, GmAct.ARCHIVE_CAMPAIGN, GmAct.WRITE_BIBLE,
+                GmAct.ADD_MEMBER, GmAct.REMOVE_MEMBER):
+        assert needs_person(ai, frozenset({act}), frozenset({act})) is True
+
+
+def test_wire_of_new_events_uses_values():
+    assert to_wire(MemberAdded("s", CampaignRole.SPECTATOR)) == {
+        "holder_sub": "s", "role": "spectator"}
+    assert to_wire(AppliesAtSet(AppliesAt.IMMEDIATELY)) == {"applies_at": "immediately"}
+    assert to_wire(AiGmApprovalsSet(frozenset({GmAct.WRITE_BIBLE, GmAct.AWARD_XP}))) == {
+        "acts": ["award_xp", "write_bible"]}
+
+
+def test_ai_gm_approvals_wire_refuses_an_unknown_act():
+    with pytest.raises(ValueError, match="no_such_act"):
+        from_wire("ai_gm_approvals_set", 1, {"acts": ["no_such_act"]})
+
+
+@pytest.mark.parametrize("bad", ["", "  "])
+def test_new_events_refuse_blank_text(bad):
+    with pytest.raises(ValueError, match="name"):
+        CampaignRenamed(bad)
+    with pytest.raises(ValueError, match="holder_sub"):
+        MemberAdded(bad, CampaignRole.GM)
+    with pytest.raises(ValueError, match="holder_sub"):
+        MemberRemoved(bad)
+
+
+def test_new_events_refuse_the_wrong_type():
+    with pytest.raises(ValueError, match="role"):
+        MemberAdded("s", "player")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="applies_at"):
+        AppliesAtSet("immediately")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="acts"):
+        AiGmApprovalsSet({GmAct.AWARD_XP})  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="acts"):
+        AiGmApprovalsSet(frozenset({"award_xp"}))  # type: ignore[arg-type]
+
+
+def test_settings_are_a_persons():
+    may_change_settings(AuthorKind.PERSON)
+    for kind in (AuthorKind.AI_GM, AuthorKind.SYSTEM):
+        with pytest.raises(SettingsArePersons, match=kind.value):
+            may_change_settings(kind)
+    with pytest.raises(ValueError, match="AuthorKind"):
+        may_change_settings("person")  # type: ignore[arg-type]

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.6.0
+
+Plan 2b-2 of the kirby-api lift: the gates and vocabularies the campaign documents need. Builds on
+0.5.0.
+
+### Added
+- `GmAct.RENAME_CAMPAIGN`, `ARCHIVE_CAMPAIGN`, `WRITE_BIBLE`, `ADD_MEMBER`, `REMOVE_MEMBER`.
+- Events (all AT_ONCE, all with `to_wire`/`from_wire`): `CampaignRenamed(name)`,
+  `CampaignArchived()`, `BibleWritten()`, `MemberAdded(holder_sub, role)`,
+  `MemberRemoved(holder_sub)` (each records its act), and the settings `AppliesAtSet(applies_at)`
+  and `AiGmApprovalsSet(acts)` (no act: a setting is a person's). A `frozenset[GmAct]` field goes
+  on the wire as a sorted list of values.
+- `may_change_settings(author)` / `SettingsArePersons`: only a PERSON changes a campaign setting;
+  an AI GM or the system is refused by name (R9).
+- `MemberStatus.PENDING`: an AI GM's gated add waiting for a person; holds no access. Nothing in
+  the package branched on `MemberStatus`, so no existing rule treats it as ACTIVE.
+- `Genre` (`CHAMPIONS`): any other value is refused.
+
 ## 0.5.0
 
 Plan 2b-1 of the kirby-api lift: the rules 2a left in kirby-campaign-service (R5-R7), the roster, the
