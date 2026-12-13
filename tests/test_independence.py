@@ -62,12 +62,14 @@ def test_no_module_reaches_into_an_unrelated_engine(forbidden):
 
 
 def test_kirby_combat_does_not_import_this_package():
-    """THE DIRECTION THAT MATTERS. Skipped when the engine's source is not
-    beside this checkout -- it is asserted in kirby-combat's own suite too,
-    and a missing sibling must not turn into a false green here."""
-    engine = ROOT.parent / "kirby-combat" / "kirby_combat"
-    if not engine.is_dir():
-        pytest.skip("kirby-combat source not checked out beside this repo")
+    """THE DIRECTION THAT MATTERS. Reads the kirby-combat this package is
+    installed against (it is a declared dependency, so it is always there),
+    not a sibling checkout, which CI does not have. Asserted in kirby-combat's
+    own suite too."""
+    import kirby_combat
+
+    engine = pathlib.Path(kirby_combat.__file__).parent
+    assert sorted(engine.rglob("*.py")), f"no kirby-combat sources under {engine}"
 
     offenders = {
         path.relative_to(engine.parent): imported
