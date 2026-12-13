@@ -1,7 +1,8 @@
 """Real Weapon statements: a GM's sentence is checked, stored records become engine statements."""
+import kirby_combat.weapon_groups as engine_weapon_groups
 import pytest
 from kirby_combat.ammunition import Calibre, WeaponCalibre
-from kirby_combat.weapon_groups import WeaponGroup, wf_vocabulary
+from kirby_combat.weapon_groups import WeaponGroup
 from kirby_combat.weapons import MoneyAttackSource, RealWeaponSource
 
 from kirby_campaign import (
@@ -9,9 +10,13 @@ from kirby_campaign import (
     RealWeaponRefused,
     WeaponGroupRecord,
     calibres_in_fight,
+    real_weapons,
     state_real_weapon,
     weapon_groups_in_fight,
 )
+
+#: Taken at import, before the fixture swaps the module attribute for a synthetic one.
+_ENGINE_WF_VOCABULARY = real_weapons.wf_vocabulary
 
 
 def src(charged: bool, name: str = "Synthetic Gun") -> RealWeaponSource:
@@ -21,16 +26,25 @@ def src(charged: bool, name: str = "Synthetic Gun") -> RealWeaponSource:
         charged=charged)
 
 
-def wf() -> str:
-    """The first WF group the engine knows. The vocabulary is read from the licensed
-    HERO Designer template, which CI deliberately lacks: skip there, as kirby-combat does."""
-    from kirby_cost.template.hdt_provider import HDTTemplateProvider
+#: A made-up vocabulary. The real one is read from the licensed HERO Designer template, which
+#: CI deliberately lacks; these tests check the campaign's own rules (calibre, Charges, refusal),
+#: not the template's contents.
+SYNTHETIC_WF = "SYNTHETIC_WF"
 
-    try:
-        HDTTemplateProvider()
-    except Exception as exc:  # noqa: BLE001 - any unusable template means skip
-        pytest.skip(f"no usable KIRBY_COST_HDT: {exc}")
-    return wf_vocabulary()[0]
+
+@pytest.fixture(autouse=True)
+def synthetic_vocabulary(monkeypatch):
+    monkeypatch.setattr(real_weapons, "wf_vocabulary", lambda: ("OTHER_WF", SYNTHETIC_WF))
+
+
+def wf() -> str:
+    return SYNTHETIC_WF
+
+
+def test_vocabulary_is_the_engines_single_source():
+    """The check reads kirby-combat's `wf_vocabulary`, the same function `check_statement`
+    validates against, so a stored group and the fight's refusal cannot disagree."""
+    assert _ENGINE_WF_VOCABULARY is engine_weapon_groups.wf_vocabulary
 
 
 def state(source, **kw):
