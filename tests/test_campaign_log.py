@@ -16,6 +16,7 @@ from kirby_campaign.campaign_log import (
     AppliesAtSet,
     Author,
     AuthorKind,
+    BibleField,
     BibleWritten,
     CampaignArchived,
     CampaignRenamed,
@@ -72,7 +73,8 @@ SAMPLES = [
     ChangeWithdrawn(7, "changed my mind"),
     CampaignRenamed("The Long Night"),
     CampaignArchived(),
-    BibleWritten(),
+    BibleWritten({BibleField.TONE: "grim", BibleField.HOUSE_RULES: {"max_ap": 50},
+                  BibleField.TONAL_TOUCHSTONES: ["a", "b"], BibleField.ERA: None}),
     MemberAdded("sub-9", CampaignRole.PLAYER),
     MemberRemoved("sub-9"),
     AppliesAtSet(AppliesAt.IMMEDIATELY),
@@ -491,7 +493,7 @@ def test_new_gm_acts_exist():
 def test_new_events_record_their_acts_and_settings_record_none():
     assert acts_of(CampaignRenamed("n")) == {GmAct.RENAME_CAMPAIGN}
     assert acts_of(CampaignArchived()) == {GmAct.ARCHIVE_CAMPAIGN}
-    assert acts_of(BibleWritten()) == {GmAct.WRITE_BIBLE}
+    assert acts_of(BibleWritten({BibleField.TONE: "x"})) == {GmAct.WRITE_BIBLE}
     assert acts_of(MemberAdded("s", CampaignRole.GM)) == {GmAct.ADD_MEMBER}
     assert acts_of(MemberRemoved("s")) == {GmAct.REMOVE_MEMBER}
     assert acts_of(AppliesAtSet(AppliesAt.NEXT_SESSION)) == frozenset()
@@ -546,3 +548,40 @@ def test_settings_are_a_persons():
             may_change_settings(kind)
     with pytest.raises(ValueError, match="AuthorKind"):
         may_change_settings("person")  # type: ignore[arg-type]
+
+
+def test_bible_written_carries_its_changes_on_the_wire():
+    event = BibleWritten({BibleField.TONE: "grim", BibleField.TONAL_TOUCHSTONES: ["a"]})
+    wire = to_wire(event)
+    assert wire == {"changes": {"tone": "grim", "tonal_touchstones": ["a"]}}
+    assert from_wire("bible_written", 1, json.loads(json.dumps(wire))) == event
+
+
+def test_bible_fields_are_the_bibles_writable_fields():
+    assert {f.value for f in BibleField} == {
+        "tone", "era", "setting_summary", "house_rules", "style_examples", "forbidden_topics",
+        "tonal_touchstones", "source_codex_book_ids", "source_documents"}
+
+
+def test_bible_written_refuses_nothing_and_a_bare_string_key():
+    with pytest.raises(ValueError, match="changes"):
+        BibleWritten({})
+    with pytest.raises(ValueError, match="BibleField"):
+        BibleWritten({"tone": "grim"})  # type: ignore[dict-item]
+    with pytest.raises(ValueError, match="changes"):
+        BibleWritten([("tone", "x")])  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="JSON"):
+        BibleWritten({BibleField.TONE: object()})
+
+
+def test_bible_written_wire_refuses_an_unknown_field():
+    with pytest.raises(ValueError, match="mood"):
+        from_wire("bible_written", 1, {"changes": {"mood": "x"}})
+    with pytest.raises(ValueError, match="changes"):
+        from_wire("bible_written", 1, {"changes": ["tone"]})
+
+
+@pytest.mark.parametrize("bad", ["award_xp", {"award_xp": 1}, None])
+def test_ai_gm_approvals_wire_refuses_a_payload_that_is_not_a_list(bad):
+    with pytest.raises(ValueError, match="acts"):
+        from_wire("ai_gm_approvals_set", 1, {"acts": bad})

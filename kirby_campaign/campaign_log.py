@@ -25,8 +25,10 @@ from __future__ import annotations
 
 import types
 import typing
+from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from enum import Enum
+from types import MappingProxyType
 from typing import Any, ClassVar
 
 from kirby_campaign._checks import require_text
@@ -382,13 +384,51 @@ class CampaignArchived(CampaignEvent):
     format_version: ClassVar[int] = 1
 
 
+class BibleField(Enum):
+    """The campaign bible's writable fields: the keys of a ``BibleWritten``."""
+
+    TONE = "tone"
+    ERA = "era"
+    SETTING_SUMMARY = "setting_summary"
+    HOUSE_RULES = "house_rules"
+    STYLE_EXAMPLES = "style_examples"
+    FORBIDDEN_TOPICS = "forbidden_topics"
+    TONAL_TOUCHSTONES = "tonal_touchstones"
+    SOURCE_CODEX_BOOK_IDS = "source_codex_book_ids"
+    SOURCE_DOCUMENTS = "source_documents"
+
+
+def _json_safe(value: Any) -> bool:
+    if value is None or isinstance(value, str | int | float | bool):
+        return True
+    if isinstance(value, list):
+        return all(_json_safe(v) for v in value)
+    if isinstance(value, dict):
+        return all(isinstance(k, str) and _json_safe(v) for k, v in value.items())
+    return False
+
+
 @dataclass(frozen=True)
 class BibleWritten(CampaignEvent):
-    """The campaign's bible was written. The text lives with the campaign, not in the log.
+    """The campaign's bible was written: ``changes`` names each field written and its new value
+    (None clears a nullable field). The text travels in the log entry, so a write an AI GM's
+    policy holds for a person can be applied from the entry when approved; the payload is JSON
+    by the log's settled exception, as ``CampaignRenamed`` carries its name. Ids are text.
     AT_ONCE; act ``WRITE_BIBLE``."""
 
     kind: ClassVar[str] = "bible_written"
     format_version: ClassVar[int] = 1
+    changes: Mapping[BibleField, Any]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.changes, Mapping) or not self.changes:
+            raise ValueError("BibleWritten: changes must be a non-empty mapping of BibleField")
+        if not all(isinstance(k, BibleField) for k in self.changes):
+            raise ValueError("BibleWritten: every key of changes must be a BibleField")
+        bad = [k.value for k, v in self.changes.items() if not _json_safe(v)]
+        if bad:
+            raise ValueError(f"BibleWritten: changes {bad} are not JSON values")
+        object.__setattr__(self, "changes", MappingProxyType(dict(self.changes)))
 
 
 @dataclass(frozen=True)
@@ -467,6 +507,8 @@ def to_wire(event: CampaignEvent) -> dict[str, Any]:
         v = getattr(event, f.name)
         if isinstance(v, frozenset):
             out[f.name] = sorted(m.value for m in v)
+        elif isinstance(v, Mapping):
+            out[f.name] = {k.value: x for k, x in v.items()}
         else:
             out[f.name] = v.value if isinstance(v, Enum) else v
     return out
@@ -490,7 +532,18 @@ def from_wire(kind: str, format_version: int, payload: dict[str, Any]) -> Campai
         hint = hints[n]
         if typing.get_origin(hint) is frozenset:
             (member,) = typing.get_args(hint)
+            if not isinstance(raw, list):
+                raise ValueError(f"{kind} v{format_version}: {n} must be a list, got {raw!r}")
             values[n] = frozenset(member(r) for r in raw)
+            continue
+        if typing.get_origin(hint) is Mapping:
+            key_enum = typing.get_args(hint)[0]
+            if not isinstance(raw, dict):
+                raise ValueError(f"{kind} v{format_version}: {n} must be an object, got {raw!r}")
+            unknown = [k for k in raw if k not in {m.value for m in key_enum}]
+            if unknown:
+                raise ValueError(f"{kind} v{format_version}: {n} names unknown fields {unknown}")
+            values[n] = {key_enum(k): x for k, x in raw.items()}
             continue
         enum = _enum_of(hint)
         values[n] = enum(raw) if enum is not None and raw is not None else raw

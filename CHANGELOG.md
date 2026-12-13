@@ -8,10 +8,14 @@ Plan 2b-2 of the kirby-api lift: the gates and vocabularies the campaign documen
 ### Added
 - `GmAct.RENAME_CAMPAIGN`, `ARCHIVE_CAMPAIGN`, `WRITE_BIBLE`, `ADD_MEMBER`, `REMOVE_MEMBER`.
 - Events (all AT_ONCE, all with `to_wire`/`from_wire`): `CampaignRenamed(name)`,
-  `CampaignArchived()`, `BibleWritten()`, `MemberAdded(holder_sub, role)`,
+  `CampaignArchived()`, `BibleWritten(changes)`, `MemberAdded(holder_sub, role)`,
   `MemberRemoved(holder_sub)` (each records its act), and the settings `AppliesAtSet(applies_at)`
   and `AiGmApprovalsSet(acts)` (no act: a setting is a person's). A `frozenset[GmAct]` field goes
   on the wire as a sorted list of values.
+- `BibleField`: the bible's nine writable fields. `BibleWritten.changes` maps each `BibleField` written
+  to its JSON value (non-empty; a bare-string key or a non-JSON value is refused), so a gated
+  write is applied from the log entry when a person approves. `from_wire` raises `ValueError`
+  naming an unknown field, and an `AiGmApprovalsSet` payload that is not a list.
 - `may_change_settings(author)` / `SettingsArePersons`: only a PERSON changes a campaign setting;
   an AI GM or the system is refused by name (R9).
 - `MemberStatus.PENDING`: an AI GM's gated add waiting for a person; holds no access. Nothing in
