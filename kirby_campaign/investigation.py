@@ -1,0 +1,178 @@
+"""The investigation mechanic: which knowledge tiers a roll unlocks (plan 2b-2, CMP section 2.15).
+
+A character, entry, item, scene, event or relationship may carry tiers of information, from common
+knowledge up to what only a hard investigation turns up. A tier is gated by any of: a skill roll
+made, another tier already unlocked, a relationship the player holds, an item the player has. A
+tier unlocks when EVERY gate on it holds.
+
+``evaluate_unlocks`` is the gate evaluation alone, PURE. It does not roll dice (the caller states
+the result as ``made_by``), does not know who is calling, and does not record anything: that the
+GM is the one who records a knowledge check is the service's rule, and so is writing the unlock
+rows. Ported from the old loop exactly, including its two quirks, which are pinned by tests:
+
+* A tier unlocked EARLIER IN THE SAME CALL satisfies a later tier's prerequisite (the loop adds
+  each unlock to the working set). So a chain unlocks in one call only when each prerequisite is
+  evaluated before its dependant, and the old query ordered tiers by their number, lowest first.
+  The caller therefore passes ``tiers`` in tier-number order; this function evaluates them in the
+  order given and does not sort (it has no tier number, and a sort here would hide a caller that
+  forgot).
+* A tier that names a skill is blocked, not unlocked, when the check names a different skill or
+  none, whatever ``made_by`` is. ``made_by`` is only read once the skill matches.
+"""
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from enum import Enum
+
+from kirby_campaign.documents import EntityType
+
+#: What a knowledge tier can attach to: every entity type.
+TIERABLE: frozenset[EntityType] = frozenset(EntityType)
+
+
+class TierSource(Enum):
+    """Where a tier's information comes from. (Named for the tier: ``KnowledgeSource`` is already
+    the book-or-campaign passage of ``knowledge.py``.)"""
+
+    DOCUMENTARY = "documentary"
+    TESTIMONIAL = "testimonial"
+    INFERENCE = "inference"
+    EXTRACTION = "extraction"
+    GM_LORE = "gm_lore"
+
+
+class Confidence(Enum):
+    """How far a tier's information can be trusted."""
+
+    DEFINITIVE = "definitive"
+    STRONG = "strong"
+    SUGGESTIVE = "suggestive"
+    SPECULATIVE = "speculative"
+
+
+class LinkType(Enum):
+    """How two tiers relate laterally (a prerequisite is vertical and is not a link)."""
+
+    SEE_ALSO = "see_also"
+    CONTRADICTS = "contradicts"
+    SUPPORTS = "supports"
+    EXTENDS = "extends"
+    SAME_EVENT_DIFFERENT_WITNESS = "same_event_different_witness"
+
+
+class UnlockMethod(Enum):
+    """How a tier came to be unlocked. ``evaluate_unlocks`` yields ROLL and GM_GRANT, as the old
+    loop did; the other members are the vocabulary the old code allowed and never read."""
+
+    ROLL = "roll"
+    GM_GRANT = "gm_grant"
+    PREREQUISITE_CASCADE = "prerequisite_cascade"
+    RELATIONSHIP = "relationship"
+    ITEM = "item"
+
+
+class BlockReason(Enum):
+    """Why a tier stays locked. Declared in the order the gates are evaluated, which is the order
+    a blocked tier lists its reasons."""
+
+    SKILL_MISMATCH = "skill_mismatch"
+    ROLL_FAILED = "roll_failed"
+    PREREQUISITE_TIER = "prerequisite_tier"
+    PREREQUISITE_RELATIONSHIP = "prerequisite_relationship"
+    PREREQUISITE_ITEM = "prerequisite_item"
+
+
+@dataclass(frozen=True, kw_only=True)
+class Tier:
+    """A tier's gates. Ids are strings: the caller states them in one form (a uuid's text)."""
+
+    id: str
+    #: A skill the roll must be made with; None means no roll gate.
+    skill: str | None
+    prerequisite_tier_id: str | None
+    prerequisite_relationship: str | None
+    prerequisite_item_id: str | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class Check:
+    """What the caller asserts for this call. ``made_by`` is how far the roll was made by (0 or
+    more is a success, negative a failure, None no roll)."""
+
+    skill: str | None
+    made_by: int | None
+    satisfied_relationships: frozenset[str]
+    satisfied_items: frozenset[str]
+
+
+@dataclass(frozen=True, kw_only=True)
+class Unlock:
+    tier_id: str
+    method: UnlockMethod
+
+
+@dataclass(frozen=True, kw_only=True)
+class Blocked:
+    tier_id: str
+    #: Every reason that applies, in ``BlockReason`` declaration order; never empty.
+    reasons: tuple[BlockReason, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class Unlocks:
+    """The newly unlocked tiers and the blocked ones, each in evaluation order. A tier the person
+    already held is in neither."""
+
+    unlocked: tuple[Unlock, ...]
+    blocked: tuple[Blocked, ...]
+
+
+def _reasons(tier: Tier, held: set[str], check: Check) -> tuple[BlockReason, ...]:
+    reasons: list[BlockReason] = []
+    if tier.skill is not None:
+        if check.skill != tier.skill:
+            reasons.append(BlockReason.SKILL_MISMATCH)
+        elif check.made_by is None or check.made_by < 0:
+            reasons.append(BlockReason.ROLL_FAILED)
+    if tier.prerequisite_tier_id is not None and tier.prerequisite_tier_id not in held:
+        reasons.append(BlockReason.PREREQUISITE_TIER)
+    if (tier.prerequisite_relationship is not None
+            and tier.prerequisite_relationship not in check.satisfied_relationships):
+        reasons.append(BlockReason.PREREQUISITE_RELATIONSHIP)
+    if (tier.prerequisite_item_id is not None
+            and tier.prerequisite_item_id not in check.satisfied_items):
+        reasons.append(BlockReason.PREREQUISITE_ITEM)
+    return tuple(reasons)
+
+
+def evaluate_unlocks(tiers: Sequence[Tier], unlocked: frozenset[str], check: Check) -> Unlocks:
+    """Which of ``tiers`` this check unlocks, and why the rest stay locked.
+
+    ``unlocked`` is the ids this person already holds (campaign-wide: a prerequisite may sit on
+    another entity). ``tiers`` are evaluated in the order given; see the module note on cascade.
+    A tier unlocked by a skill gate has method ROLL, any other GM_GRANT.
+    """
+    if isinstance(tiers, (str, bytes)) or not isinstance(tiers, Sequence):
+        raise ValueError(f"evaluate_unlocks: tiers {tiers!r} is not a sequence")  # noqa: TRY004
+    if not isinstance(unlocked, frozenset):
+        raise ValueError(f"evaluate_unlocks: unlocked {unlocked!r} is not a frozenset")  # noqa: TRY004
+    if not isinstance(check, Check):
+        raise ValueError(f"evaluate_unlocks: {check!r} is not a Check")  # noqa: TRY004
+    held = set(unlocked)
+    newly: list[Unlock] = []
+    blocked: list[Blocked] = []
+    for tier in tiers:
+        if not isinstance(tier, Tier):
+            raise ValueError(f"evaluate_unlocks: {tier!r} is not a Tier")  # noqa: TRY004
+        if tier.id in held:
+            continue
+        reasons = _reasons(tier, held, check)
+        if reasons:
+            blocked.append(Blocked(tier_id=tier.id, reasons=reasons))
+            continue
+        newly.append(Unlock(
+            tier_id=tier.id,
+            method=UnlockMethod.ROLL if tier.skill is not None else UnlockMethod.GM_GRANT))
+        held.add(tier.id)
+    return Unlocks(unlocked=tuple(newly), blocked=tuple(blocked))

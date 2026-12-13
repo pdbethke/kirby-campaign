@@ -21,6 +21,22 @@ Plan 2b-2 of the kirby-api lift: the gates and vocabularies the campaign documen
 - `MemberStatus.PENDING`: an AI GM's gated add waiting for a person; holds no access. Nothing in
   the package branched on `MemberStatus`, so no existing rule treats it as ACTIVE.
 - `Genre` (`CHAMPIONS`): any other value is refused.
+- Document rules (R3, R7, R8, the knowledge unlock rule; every keyword argument is required):
+  - `acl`: `ShareTier` (`NONE`..`OWNER`, an IntEnum), `resolve_tier(*, is_gm, is_owner, page_grant,
+    entity_grant)` (GM, owner, page grant, entity grant, else NONE), `can_read`, `can_edit`,
+    `project(tier, entity_type, payload)` and `LIMITED_FIELDS` (the whitelist per type; LIMITED on a
+    type with none raises `NoLimitedView`, it never returns everything), `SHAREABLE`.
+  - `documents`: `EntityType` (one Enum: character, journal_entry, item, scene, event,
+    relationship), `JournalKind`, `ItemKind`, `SceneKind`, `EventKind` (every value the old code
+    named), `RELATABLE`, `may_create` (`NotCreatable`: a player creates only a player note) and
+    `may_read_entry` (a published entry reaches active members of its campaign, never beyond).
+  - `sessions`: `SummaryState`, `check_move` (`MoveRefused`; R8, a restated state is no move),
+    `on_end`, `may_read_event` (the GM, or a participant of the event's session).
+  - `investigation`: `evaluate_unlocks(tiers, unlocked, check)` with `Tier`, `Check`, `Unlock`,
+    `Blocked`, `BlockReason`, `UnlockMethod`, `TierSource`, `Confidence`, `LinkType`, `TIERABLE`.
+    A tier unlocked earlier in the same call satisfies a later dependant (the old loop's cascade),
+    so callers pass tiers in tier-number order. The source Enum is `TierSource` because
+    `KnowledgeSource` is already `knowledge.py`'s passage record.
 
 ## 0.5.0
 
