@@ -82,9 +82,8 @@ def check_rosterable(*, base_owner_sub: str, actor_sub: str, is_gm: bool,
             f"check_rosterable: member_role {member_role!r} is not a CampaignRole or None")
     require_text("check_rosterable", base_owner_sub=base_owner_sub, actor_sub=actor_sub)
     check_may_add(is_gm=is_gm, member_role=member_role)
-    if not is_gm:
-        if actor_sub != base_owner_sub:
-            raise NotRosterable(RosterRefusal.NOT_THE_OWNER)
+    if not is_gm and actor_sub != base_owner_sub:
+        raise NotRosterable(RosterRefusal.NOT_THE_OWNER)
     if already_in_campaign:
         raise NotRosterable(RosterRefusal.ALREADY_IN_CAMPAIGN)
 

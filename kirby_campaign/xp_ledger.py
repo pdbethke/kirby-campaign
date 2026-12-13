@@ -35,7 +35,7 @@ class XpKind(Enum):
 def _int(owner: str, **values: object) -> None:
     for name, v in values.items():
         if not isinstance(v, int) or isinstance(v, bool):
-            raise ValueError(f"{owner}: {name} must be an integer, got {v!r}")
+            raise ValueError(f"{owner}: {name} must be an integer, got {v!r}")  # noqa: TRY004
 
 
 def kind_of(amount: int, *, baseline: bool) -> XpKind:
@@ -107,5 +107,6 @@ def bulk_targets(statuses: Mapping[str, RosterStatus]) -> list[str]:
     dead character earns nothing from the table's session."""
     for key, status in statuses.items():
         if not isinstance(status, RosterStatus):
-            raise ValueError(f"bulk_targets: {key!r} has status {status!r}, not a RosterStatus")
+            raise ValueError(  # noqa: TRY004
+                f"bulk_targets: {key!r} has status {status!r}, not a RosterStatus")
     return [key for key, status in statuses.items() if status is RosterStatus.ACTIVE]

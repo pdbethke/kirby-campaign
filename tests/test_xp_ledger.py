@@ -6,6 +6,7 @@ Ported from kirby-api's ``tests/characters/test_xp_service.py`` (``test_clawback
 from __future__ import annotations
 
 import pytest
+
 from kirby_campaign import RosterStatus
 from kirby_campaign.campaign_log import XpAwarded, from_wire, to_wire
 from kirby_campaign.xp_ledger import (
