@@ -34,8 +34,10 @@ Plan 2b-2 of the kirby-api lift: the gates and vocabularies the campaign documen
     `on_end`, `may_read_event` (the GM, or a participant of the event's session).
   - `investigation`: `evaluate_unlocks(tiers, unlocked, check)` with `Tier`, `Check`, `Unlock`,
     `Blocked`, `BlockReason`, `UnlockMethod`, `TierSource`, `Confidence`, `LinkType`, `TIERABLE`.
-    A tier unlocked earlier in the same call satisfies a later dependant (the old loop's cascade),
-    so callers pass tiers in tier-number order. The source Enum is `TierSource` because
+    A tier unlocked earlier in the same call satisfies a later dependant (the old loop's cascade).
+    `Tier.tier` is the tier number and the function evaluates in ascending number, ties by id,
+    whatever order it is given: a dependant of a LOWER number than its prerequisite does not
+    cascade in the same call. The source Enum is `TierSource` because
     `KnowledgeSource` is already `knowledge.py`'s passage record.
 
 ## 0.5.0

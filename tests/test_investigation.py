@@ -19,8 +19,8 @@ from kirby_campaign.investigation import (
 )
 
 
-def tier(id, *, skill=None, tier_id=None, relationship=None, item=None):
-    return Tier(id=id, skill=skill, prerequisite_tier_id=tier_id,
+def tier(id, *, n=0, skill=None, tier_id=None, relationship=None, item=None):
+    return Tier(id=id, tier=n, skill=skill, prerequisite_tier_id=tier_id,
                 prerequisite_relationship=relationship, prerequisite_item_id=item)
 
 
@@ -136,26 +136,47 @@ def test_a_prerequisite_on_another_entity_counts_when_held():
     assert [u.tier_id for u in out.unlocked] == ["b"]
 
 
-def test_a_tier_unlocked_earlier_in_the_call_satisfies_a_later_dependant():
-    # pinned from the old loop: it adds each unlock to the working set, so a chain listed in
-    # prerequisite-first order unlocks in ONE call (it cascades in evaluation order)
-    out = run([tier("a"), tier("b", tier_id="a"), tier("c", tier_id="b")])
+def test_a_prerequisite_of_lower_tier_number_cascades_in_one_call():
+    # pinned from the old loop: it adds each unlock to the working set, and evaluates by
+    # ascending tier number, so a chain whose numbers rise unlocks in ONE call
+    out = run([tier("a", n=0), tier("b", n=1, tier_id="a"), tier("c", n=2, tier_id="b")])
     assert [u.tier_id for u in out.unlocked] == ["a", "b", "c"]
     assert out.blocked == ()
 
 
-def test_the_cascade_follows_the_order_given_not_the_dependency():
-    # a dependant listed BEFORE its prerequisite is blocked in this call; the next call, with
-    # "a" now held, unlocks it. This function does not sort: callers pass tier-number order.
-    first = run([tier("b", tier_id="a"), tier("a")])
+def test_a_dependant_of_lower_tier_number_than_its_prerequisite_does_not_cascade():
+    # ascending order means "b" (1) is judged before "a" (2): blocked now, unlocked next call
+    tiers = [tier("a", n=2), tier("b", n=1, tier_id="a")]
+    first = run(tiers)
     assert [u.tier_id for u in first.unlocked] == ["a"]
     assert first.blocked == (Blocked(tier_id="b", reasons=(BlockReason.PREREQUISITE_TIER,)),)
-    second = run([tier("b", tier_id="a"), tier("a")], unlocked=frozenset({"a"}))
+    second = run(tiers, unlocked=frozenset({"a"}))
     assert [u.tier_id for u in second.unlocked] == ["b"]
 
 
+def test_the_input_order_does_not_change_the_answer():
+    tiers = [tier("a", n=0), tier("b", n=1, tier_id="a"), tier("c", n=1, relationship="r"),
+             tier("d", n=2, tier_id="c"), tier("e", n=0, item="i")]
+    expected = run(tiers)
+    for order in (tiers[::-1], [tiers[2], tiers[4], tiers[0], tiers[3], tiers[1]]):
+        assert run(order) == expected
+    assert [u.tier_id for u in expected.unlocked] == ["a", "b"]
+    assert [b.tier_id for b in expected.blocked] == ["e", "c", "d"]
+
+
+def test_equal_tier_numbers_are_taken_by_id():
+    out = run([tier("z", n=1), tier("m", n=1), tier("a", n=1)])
+    assert [u.tier_id for u in out.unlocked] == ["a", "m", "z"]
+
+
+def test_a_tier_number_must_be_an_int():
+    for bad in ("1", None, True, 1.0):
+        with pytest.raises(ValueError, match="is not an int"):
+            run([tier("t", n=bad)])
+
+
 def test_a_blocked_tier_does_not_satisfy_a_dependant():
-    out = run([tier("a", skill="Streetwise"), tier("b", tier_id="a")],
+    out = run([tier("a", n=0, skill="Streetwise"), tier("b", n=1, tier_id="a")],
               chk=check(skill="Streetwise", made_by=-1))
     assert out.unlocked == ()
     assert [b.tier_id for b in out.blocked] == ["a", "b"]
@@ -229,17 +250,18 @@ def test_no_tiers_is_nothing():
     assert out.unlocked == () and out.blocked == ()
 
 
-def test_each_list_keeps_the_order_the_tiers_were_given():
-    out = run([tier("z"), tier("y", relationship="r"), tier("x"), tier("w", item="i")])
+def test_each_list_is_in_evaluation_order():
+    out = run([tier("z", n=0), tier("y", n=1, relationship="r"), tier("x", n=2),
+               tier("w", n=3, item="i")])
     assert [u.tier_id for u in out.unlocked] == ["z", "x"]
     assert [b.tier_id for b in out.blocked] == ["y", "w"]
 
 
 def test_the_inputs_are_not_changed():
     held = frozenset({"a"})
-    tiers = [tier("b", tier_id="a")]
+    tiers = [tier("b", n=1, tier_id="a"), tier("a", n=0)]
     run(tiers, unlocked=held)
-    assert held == frozenset({"a"}) and len(tiers) == 1
+    assert held == frozenset({"a"}) and [t.id for t in tiers] == ["b", "a"]
 
 
 def test_a_check_cannot_be_edited():

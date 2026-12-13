@@ -11,11 +11,10 @@ GM is the one who records a knowledge check is the service's rule, and so is wri
 rows. Ported from the old loop exactly, including its two quirks, which are pinned by tests:
 
 * A tier unlocked EARLIER IN THE SAME CALL satisfies a later tier's prerequisite (the loop adds
-  each unlock to the working set). So a chain unlocks in one call only when each prerequisite is
-  evaluated before its dependant, and the old query ordered tiers by their number, lowest first.
-  The caller therefore passes ``tiers`` in tier-number order; this function evaluates them in the
-  order given and does not sort (it has no tier number, and a sort here would hide a caller that
-  forgot).
+  each unlock to the working set). So a chain unlocks in one call only when each prerequisite has
+  a lower tier number than its dependant. The old query ordered tiers by number, lowest first;
+  the order is part of the rule, so ``evaluate_unlocks`` sorts by ``Tier.tier`` ascending itself
+  (ties by tier id, which the old query left undefined), whatever order the caller sends.
 * A tier that names a skill is blocked, not unlocked, when the check names a different skill or
   none, whatever ``made_by`` is. ``made_by`` is only read once the skill matches.
 """
@@ -88,6 +87,8 @@ class Tier:
     """A tier's gates. Ids are strings: the caller states them in one form (a uuid's text)."""
 
     id: str
+    #: The tier's number as stored (0 is common knowledge, higher is harder): the evaluation order.
+    tier: int
     #: A skill the roll must be made with; None means no roll gate.
     skill: str | None
     prerequisite_tier_id: str | None
@@ -150,7 +151,8 @@ def evaluate_unlocks(tiers: Sequence[Tier], unlocked: frozenset[str], check: Che
     """Which of ``tiers`` this check unlocks, and why the rest stay locked.
 
     ``unlocked`` is the ids this person already holds (campaign-wide: a prerequisite may sit on
-    another entity). ``tiers`` are evaluated in the order given; see the module note on cascade.
+    another entity). ``tiers`` are evaluated in ascending tier number, ties by id, whatever order
+    they arrive in; see the module note on cascade.
     A tier unlocked by a skill gate has method ROLL, any other GM_GRANT.
     """
     if isinstance(tiers, (str, bytes)) or not isinstance(tiers, Sequence):
@@ -159,12 +161,15 @@ def evaluate_unlocks(tiers: Sequence[Tier], unlocked: frozenset[str], check: Che
         raise ValueError(f"evaluate_unlocks: unlocked {unlocked!r} is not a frozenset")  # noqa: TRY004
     if not isinstance(check, Check):
         raise ValueError(f"evaluate_unlocks: {check!r} is not a Check")  # noqa: TRY004
-    held = set(unlocked)
-    newly: list[Unlock] = []
-    blocked: list[Blocked] = []
     for tier in tiers:
         if not isinstance(tier, Tier):
             raise ValueError(f"evaluate_unlocks: {tier!r} is not a Tier")  # noqa: TRY004
+        if not isinstance(tier.tier, int) or isinstance(tier.tier, bool):
+            raise ValueError(f"evaluate_unlocks: tier {tier.id!r} number {tier.tier!r} is not an int")  # noqa: TRY004
+    held = set(unlocked)
+    newly: list[Unlock] = []
+    blocked: list[Blocked] = []
+    for tier in sorted(tiers, key=lambda t: (t.tier, t.id)):
         if tier.id in held:
             continue
         reasons = _reasons(tier, held, check)
