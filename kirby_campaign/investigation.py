@@ -95,6 +95,17 @@ class Tier:
     prerequisite_relationship: str | None
     prerequisite_item_id: str | None
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.tier, int) or isinstance(self.tier, bool):
+            raise ValueError(f"Tier {self.id!r}: number {self.tier!r} is not an int")  # noqa: TRY004
+        # None is "no gate"; a blank string is neither a gate nor nothing, so it is refused (the
+        # old code gate-checked "" yet recorded the unlock as a grant).
+        for name in ("skill", "prerequisite_relationship"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, str) or not value.strip()):
+                raise ValueError(f"Tier {self.id!r}: {name} {value!r} must be None or a "
+                                 "non-blank string")
+
 
 @dataclass(frozen=True, kw_only=True)
 class Check:
@@ -105,6 +116,17 @@ class Check:
     made_by: int | None
     satisfied_relationships: frozenset[str]
     satisfied_items: frozenset[str]
+
+    def __post_init__(self) -> None:
+        # A str here would turn the ``in`` gates into substring matches.
+        for name in ("satisfied_relationships", "satisfied_items"):
+            if not isinstance(getattr(self, name), frozenset):
+                raise ValueError(f"Check: {name} {getattr(self, name)!r} is not a frozenset")  # noqa: TRY004
+        if self.made_by is not None and (
+                not isinstance(self.made_by, int) or isinstance(self.made_by, bool)):
+            raise ValueError(f"Check: made_by {self.made_by!r} is not an int or None")
+        if self.skill is not None and not isinstance(self.skill, str):
+            raise ValueError(f"Check: skill {self.skill!r} is not a str or None")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -164,8 +186,6 @@ def evaluate_unlocks(tiers: Sequence[Tier], unlocked: frozenset[str], check: Che
     for tier in tiers:
         if not isinstance(tier, Tier):
             raise ValueError(f"evaluate_unlocks: {tier!r} is not a Tier")  # noqa: TRY004
-        if not isinstance(tier.tier, int) or isinstance(tier.tier, bool):
-            raise ValueError(f"evaluate_unlocks: tier {tier.id!r} number {tier.tier!r} is not an int")  # noqa: TRY004
     held = set(unlocked)
     newly: list[Unlock] = []
     blocked: list[Blocked] = []

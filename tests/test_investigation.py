@@ -282,3 +282,47 @@ def test_wrong_types_are_refused():
         evaluate_unlocks("tiers", NOTHING, check())  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="not a Tier"):
         evaluate_unlocks(["t"], NOTHING, check())  # type: ignore[list-item]
+
+
+# -- the fields inside Tier and Check are checked too ----------------------------------------
+
+
+@pytest.mark.parametrize("field", ["satisfied_relationships", "satisfied_items"])
+@pytest.mark.parametrize("bad", ["owes a favour", ["owes a favour"], {"owes a favour"}, None])
+def test_check_refuses_anything_but_a_frozenset(field, bad):
+    args = {"skill": None, "made_by": None, "satisfied_relationships": frozenset(),
+            "satisfied_items": frozenset(), field: bad}
+    with pytest.raises(ValueError, match=f"{field} .* is not a frozenset"):
+        Check(**args)
+
+
+def test_a_string_can_no_longer_unlock_by_substring():
+    # a str "owes a favour" would have satisfied the relationship "favour" through ``in``
+    with pytest.raises(ValueError, match="is not a frozenset"):
+        Check(skill=None, made_by=None, satisfied_relationships="owes a favour",
+              satisfied_items=frozenset())
+
+
+@pytest.mark.parametrize("bad", [True, False, 1.5, "2"])
+def test_check_made_by_is_an_int_or_none(bad):
+    with pytest.raises(ValueError, match="made_by .* is not an int or None"):
+        check(made_by=bad)
+
+
+def test_check_skill_is_a_str_or_none():
+    with pytest.raises(ValueError, match="skill 3 is not a str or None"):
+        check(skill=3)
+
+
+@pytest.mark.parametrize("field", ["skill", "prerequisite_relationship"])
+@pytest.mark.parametrize("blank", ["", "  ", "\t\n"])
+def test_a_blank_gate_is_refused_not_read_as_a_gate_or_as_none(field, blank):
+    args = {"id": "t", "tier": 0, "skill": None, "prerequisite_tier_id": None,
+            "prerequisite_relationship": None, "prerequisite_item_id": None, field: blank}
+    with pytest.raises(ValueError, match=f"{field} .* must be None or a non-blank string"):
+        Tier(**args)
+
+
+def test_a_gate_that_is_not_a_string_is_refused():
+    with pytest.raises(ValueError, match="skill 5 must be None or a non-blank string"):
+        tier("t", skill=5)
