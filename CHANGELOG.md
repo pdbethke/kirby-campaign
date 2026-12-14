@@ -52,6 +52,10 @@ Plan 2b-2 of the kirby-api lift: the gates and vocabularies the campaign documen
     (None means no gate): a deliberate difference from the old loop, which gate-checked `""` but
     recorded the unlock as `gm_grant`, where this would have said `ROLL`; neither means anything. The source Enum is `TierSource` because
     `KnowledgeSource` is already `knowledge.py`'s passage record.
+  - `investigation.may_read_tier(*, is_gm, is_active_member, holds_unlock)`: the GM reads every tier, an
+    active member the tiers whose unlock they hold, a person with no standing none (an unlock held by a
+    removed or waiting member opens nothing). `normalise_tag` (trim and lowercase; `BlankTag` for a
+    blank one).
 
 ## 0.5.0
 

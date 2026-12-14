@@ -82,6 +82,36 @@ class BlockReason(Enum):
     PREREQUISITE_ITEM = "prerequisite_item"
 
 
+class BlankTag(ValueError):
+    """A tag with nothing in it once trimmed."""
+
+
+def normalise_tag(tag: str) -> str:
+    """The one form of a tier tag: trimmed and lowercased (the old route's ``strip().lower()``),
+    so 'Paper Clip' and ' paper clip' are one tag. A blank tag is refused (``BlankTag``)."""
+    if not isinstance(tag, str):
+        raise ValueError(f"normalise_tag: {tag!r} is not a str")  # noqa: TRY004
+    normal = tag.strip().lower()
+    if not normal:
+        raise BlankTag("a tag must not be blank")
+    return normal
+
+
+def may_read_tier(*, is_gm: bool, is_active_member: bool, holds_unlock: bool) -> bool:
+    """May this person read a knowledge tier? The GM reads every one; an ACTIVE member reads a tier
+    whose unlock they hold; anyone else reads none.
+
+    Standing comes first: an unlock held by a person who is no longer an active member (removed, or
+    waiting) opens nothing, so the row may stay for audit (kirby-api read the unlock alone, so a
+    removed member kept reading; ``test_hole_a_removed_member_with_an_unlock_still_lists_the_tier``).
+    """
+    for name, value in (("is_gm", is_gm), ("is_active_member", is_active_member),
+                        ("holds_unlock", holds_unlock)):
+        if not isinstance(value, bool):
+            raise ValueError(f"may_read_tier: {name} {value!r} is not a bool")  # noqa: TRY004
+    return is_gm or (is_active_member and holds_unlock)
+
+
 @dataclass(frozen=True, kw_only=True)
 class Tier:
     """A tier's gates. Ids are strings: the caller states them in one form (a uuid's text)."""

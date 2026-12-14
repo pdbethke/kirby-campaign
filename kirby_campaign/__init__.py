@@ -132,6 +132,7 @@ from kirby_campaign.hits import (
 )
 from kirby_campaign.investigation import (
     TIERABLE,
+    BlankTag,
     Blocked,
     BlockReason,
     Check,
@@ -143,6 +144,8 @@ from kirby_campaign.investigation import (
     UnlockMethod,
     Unlocks,
     evaluate_unlocks,
+    may_read_tier,
+    normalise_tag,
 )
 from kirby_campaign.knowledge import (
     CampaignNotes,
@@ -321,6 +324,7 @@ __all__ = [
     "BaseMoved",
     "BibleField",
     "BibleWritten",
+    "BlankTag",
     "BlockReason",
     "Blocked",
     "Blocker",
@@ -485,11 +489,13 @@ __all__ = [
     "may_read_event",
     "may_read_relationship",
     "may_read_session",
+    "may_read_tier",
     "may_submit",
     "may_withdraw",
     "mode_of",
     "needs_person",
     "next_state",
+    "normalise_tag",
     "on_end",
     "played_as_history",
     "project",

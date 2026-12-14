@@ -326,3 +326,44 @@ def test_a_blank_gate_is_refused_not_read_as_a_gate_or_as_none(field, blank):
 def test_a_gate_that_is_not_a_string_is_refused():
     with pytest.raises(ValueError, match="skill 5 must be None or a non-blank string"):
         tier("t", skill=5)
+
+
+# -- may_read_tier ----------------------------------------------------------------------------
+
+from kirby_campaign.investigation import BlankTag, may_read_tier, normalise_tag
+
+
+@pytest.mark.parametrize("gm,member,unlock,expected", [
+    (True, True, False, True), (True, False, False, True), (True, True, True, True),
+    (False, True, True, True), (False, True, False, False),
+    # standing comes first: an unlock held by someone no longer an active member opens nothing
+    (False, False, True, False), (False, False, False, False)])
+def test_a_tier_is_read_by_the_gm_or_an_active_member_holding_its_unlock(gm, member, unlock,
+                                                                         expected):
+    assert may_read_tier(is_gm=gm, is_active_member=member, holds_unlock=unlock) is expected
+
+
+@pytest.mark.parametrize("field", ["is_gm", "is_active_member", "holds_unlock"])
+@pytest.mark.parametrize("bad", [1, "yes", None])
+def test_may_read_tier_refuses_a_non_bool(field, bad):
+    args = {"is_gm": False, "is_active_member": True, "holds_unlock": True, field: bad}
+    with pytest.raises(ValueError, match=field):
+        may_read_tier(**args)
+
+
+# -- normalise_tag ----------------------------------------------------------------------------
+
+def test_a_tag_is_trimmed_and_lowercased():
+    assert normalise_tag("  Paper Clip  ") == "paper clip"
+    assert normalise_tag("ÉCOLE") == normalise_tag("école") == "école"
+
+
+@pytest.mark.parametrize("blank", ["", "   ", "\t\n"])
+def test_a_blank_tag_is_refused(blank):
+    with pytest.raises(BlankTag):
+        normalise_tag(blank)
+
+
+def test_a_tag_that_is_not_a_string_is_refused():
+    with pytest.raises(ValueError, match="not a str"):
+        normalise_tag(None)  # type: ignore[arg-type]
