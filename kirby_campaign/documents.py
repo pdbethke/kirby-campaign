@@ -174,6 +174,21 @@ def may_read_entry(tier: ShareTier, *, is_published: bool, is_active_member: boo
     return bool(tier) or (is_published and is_active_member)
 
 
+def may_read_relationship(*, is_gm: bool, is_active_member: bool, live_share: bool) -> bool:
+    """May this person read a relationship (an edge between two documents)? The GM reads every
+    one; an ACTIVE member reads an edge only if the GM shared it with them (a live share, binary:
+    an edge has no tiers). Anyone else reads none.
+
+    Standing comes first: a share held by a person who is no longer an active member (removed, or
+    waiting) grants nothing, so the row may stay for audit. ``is_secret`` is NOT an input: the old
+    routes stored it and read it nowhere, so a secret edge and a plain one are read by the same
+    people, the GM and whoever holds a share.
+    """
+    _require_bool("may_read_relationship", is_gm=is_gm, is_active_member=is_active_member,
+                  live_share=live_share)
+    return is_gm or (is_active_member and live_share)
+
+
 def reading_tier(*, tier: ShareTier, is_published: bool, is_active_member: bool) -> ShareTier:
     """The tier a person READS an entry at: ``tier`` (their ``acl.resolve_tier`` answer), raised to
     OBSERVER when the entry is published and they are an ACTIVE member of its campaign.

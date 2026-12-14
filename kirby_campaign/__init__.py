@@ -88,6 +88,7 @@ from kirby_campaign.documents import (
     may_create,
     may_publish,
     may_read_entry,
+    may_read_relationship,
     reading_tier,
 )
 from kirby_campaign.history import (
@@ -482,6 +483,7 @@ __all__ = [
     "may_publish",
     "may_read_entry",
     "may_read_event",
+    "may_read_relationship",
     "may_read_session",
     "may_submit",
     "may_withdraw",

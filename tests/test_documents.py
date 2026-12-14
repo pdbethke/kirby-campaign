@@ -14,6 +14,7 @@ from kirby_campaign.documents import (
     SceneKind,
     may_create,
     may_read_entry,
+    may_read_relationship,
 )
 
 
@@ -191,3 +192,33 @@ def test_publishing_is_the_gms():
     assert may_publish(is_gm=False) is False
     with pytest.raises(ValueError, match="is_gm 1 is not a bool"):
         may_publish(is_gm=1)  # type: ignore[arg-type]
+
+
+# -- may_read_relationship -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("is_member,share", [(False, False), (True, False), (True, True), (False, True)])
+def test_the_gm_reads_every_relationship(is_member, share):
+    assert may_read_relationship(is_gm=True, is_active_member=is_member, live_share=share) is True
+
+
+def test_an_active_member_reads_a_relationship_shared_with_them():
+    assert may_read_relationship(is_gm=False, is_active_member=True, live_share=True) is True
+
+
+def test_an_active_member_does_not_read_an_unshared_relationship_secret_or_not():
+    assert may_read_relationship(is_gm=False, is_active_member=True, live_share=False) is False
+
+
+def test_a_share_grants_nothing_to_a_person_who_is_not_an_active_member():
+    # a removed or waiting member's row stays; standing comes first
+    assert may_read_relationship(is_gm=False, is_active_member=False, live_share=True) is False
+
+
+@pytest.mark.parametrize("kwargs", [
+    {"is_gm": 1, "is_active_member": True, "live_share": True},
+    {"is_gm": False, "is_active_member": None, "live_share": True},
+    {"is_gm": False, "is_active_member": True, "live_share": "yes"}])
+def test_may_read_relationship_refuses_a_non_bool(kwargs):
+    with pytest.raises(ValueError, match="is not a bool"):
+        may_read_relationship(**kwargs)  # type: ignore[arg-type]

@@ -30,6 +30,8 @@ Plan 2b-2 of the kirby-api lift: the gates and vocabularies the campaign documen
     relationship), `JournalKind`, `ItemKind`, `SceneKind`, `EventKind` (every value the old code
     named), `RELATABLE`, `may_create` (`NotCreatable`: a player creates only a player note) and
     `may_read_entry` (a published entry reaches active members of its campaign, never beyond),
+    `may_read_relationship(*, is_gm, is_active_member, live_share)` (the GM reads every edge; an active
+    member reads one shared with them; a share grants nothing to a non-member; `is_secret` is no input),
     `reading_tier(*, tier, is_published, is_active_member)` (a published entry is READ at OBSERVER at
     least by an active member, even over an explicit LIMITED grant; publication gives a non-member
     nothing), and `BodyFormat` (markdown, html, plaintext) and `PageType` (text, image, pdf, video),
