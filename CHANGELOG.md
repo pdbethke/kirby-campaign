@@ -37,7 +37,8 @@ Plan 2b-2 of the kirby-api lift: the gates and vocabularies the campaign documen
     held). `acl.can_read_pages(tier)`: the
     pages are the body, read from OBSERVER up (a LIMITED reader sees the whitelist and no page).
   - `sessions`: `SummaryState`, `check_move` (`MoveRefused`; R8, a restated state is no move),
-    `on_end`, `may_read_event` (the GM, or a participant of the event's session).
+    `on_end`, `may_read_event` (the GM, or a participant of the event's session), `may_read_session` (the GM, or a
+    participant of the session).
   - `investigation`: `evaluate_unlocks(tiers, unlocked, check)` with `Tier`, `Check`, `Unlock`,
     `Blocked`, `BlockReason`, `UnlockMethod`, `TierSource`, `Confidence`, `LinkType`, `TIERABLE`.
     A tier unlocked earlier in the same call satisfies a later dependant (the old loop's cascade).

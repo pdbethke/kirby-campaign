@@ -71,3 +71,14 @@ def may_read_event(*, is_gm: bool, session_participant: bool) -> bool:
         if not isinstance(value, bool):
             raise ValueError(f"may_read_event: {name} {value!r} is not a bool")  # noqa: TRY004
     return is_gm or session_participant
+
+
+def may_read_session(*, is_gm: bool, session_participant: bool) -> bool:
+    """May this person read a session? The GM reads all; an active member reads a session only if
+    they are listed on it (kirby-api's list and get filtered on the participant array and on
+    nothing else, so a member who did not attend never saw it). The caller states
+    ``session_participant``: True only for an ACTIVE member listed on the session."""
+    for name, value in (("is_gm", is_gm), ("session_participant", session_participant)):
+        if not isinstance(value, bool):
+            raise ValueError(f"may_read_session: {name} {value!r} is not a bool")  # noqa: TRY004
+    return is_gm or session_participant

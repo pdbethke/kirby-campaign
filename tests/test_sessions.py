@@ -10,6 +10,7 @@ from kirby_campaign.sessions import (
     SummaryState,
     check_move,
     may_read_event,
+    may_read_session,
     on_end,
 )
 
@@ -80,3 +81,17 @@ def test_who_reads_an_event(is_gm, participant, expected):
 def test_may_read_event_refuses_a_non_bool():
     with pytest.raises(ValueError, match="session_participant None is not a bool"):
         may_read_event(is_gm=False, session_participant=None)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("is_gm,participant,expected", [
+    (True, False, True), (True, True, True), (False, True, True), (False, False, False),
+])
+def test_who_reads_a_session(is_gm, participant, expected):
+    assert may_read_session(is_gm=is_gm, session_participant=participant) is expected
+
+
+@pytest.mark.parametrize("kwargs", [{"is_gm": 1, "session_participant": True},
+                                    {"is_gm": False, "session_participant": None}])
+def test_may_read_session_refuses_a_non_bool(kwargs):
+    with pytest.raises(ValueError, match="is not a bool"):
+        may_read_session(**kwargs)  # type: ignore[arg-type]

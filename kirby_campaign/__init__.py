@@ -196,6 +196,7 @@ from kirby_campaign.sessions import (
     SummaryState,
     check_move,
     may_read_event,
+    may_read_session,
     on_end,
 )
 from kirby_campaign.team import (
@@ -481,6 +482,7 @@ __all__ = [
     "may_publish",
     "may_read_entry",
     "may_read_event",
+    "may_read_session",
     "may_submit",
     "may_withdraw",
     "mode_of",
