@@ -55,7 +55,8 @@ Plan 2b-2 of the kirby-api lift: the gates and vocabularies the campaign documen
   - `investigation.may_read_tier(*, is_gm, is_active_member, holds_unlock)`: the GM reads every tier, an
     active member the tiers whose unlock they hold, a person with no standing none (an unlock held by a
     removed or waiting member opens nothing). `normalise_tag` (trim and lowercase; `BlankTag` for a
-    blank one).
+    blank one). `check_prerequisite(*, tier_id, prerequisite_id, prerequisites)`: refuses
+    (`PrerequisiteCycle`) a prerequisite that is the tier or whose chain leads back to it.
 
 ## 0.5.0
 

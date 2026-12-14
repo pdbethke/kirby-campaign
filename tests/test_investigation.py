@@ -367,3 +367,34 @@ def test_a_blank_tag_is_refused(blank):
 def test_a_tag_that_is_not_a_string_is_refused():
     with pytest.raises(ValueError, match="not a str"):
         normalise_tag(None)  # type: ignore[arg-type]
+
+
+# -- check_prerequisite -----------------------------------------------------------------------
+
+from kirby_campaign.investigation import PrerequisiteCycle, check_prerequisite
+
+
+def test_a_prerequisite_that_ends_the_chain_is_accepted():
+    check_prerequisite(tier_id="a", prerequisite_id="b", prerequisites={"b": "c", "c": None})
+    check_prerequisite(tier_id="a", prerequisite_id="b", prerequisites={"b": None})
+
+
+def test_a_tier_cannot_be_its_own_prerequisite():
+    with pytest.raises(PrerequisiteCycle, match="own prerequisite"):
+        check_prerequisite(tier_id="a", prerequisite_id="a", prerequisites={"a": None})
+
+
+def test_a_chain_that_comes_back_to_the_tier_is_a_cycle():
+    with pytest.raises(PrerequisiteCycle, match="a -> b -> c -> a"):
+        check_prerequisite(tier_id="a", prerequisite_id="b",
+                           prerequisites={"b": "c", "c": "a", "a": None})
+
+
+def test_a_cycle_that_does_not_include_the_tier_stops_the_walk():
+    """Stored data may already hold a loop elsewhere; the walk ends rather than spins."""
+    check_prerequisite(tier_id="a", prerequisite_id="b", prerequisites={"b": "c", "c": "b"})
+
+
+def test_check_prerequisite_refuses_what_is_not_a_mapping():
+    with pytest.raises(ValueError, match="prerequisites"):
+        check_prerequisite(tier_id="a", prerequisite_id="b", prerequisites=[("b", None)])  # type: ignore[arg-type]

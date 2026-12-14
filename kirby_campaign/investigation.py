@@ -20,7 +20,7 @@ rows. Ported from the old loop exactly, including its two quirks, which are pinn
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
 
@@ -110,6 +110,29 @@ def may_read_tier(*, is_gm: bool, is_active_member: bool, holds_unlock: bool) ->
         if not isinstance(value, bool):
             raise ValueError(f"may_read_tier: {name} {value!r} is not a bool")  # noqa: TRY004
     return is_gm or (is_active_member and holds_unlock)
+
+
+class PrerequisiteCycle(ValueError):
+    """A tier's prerequisite chain would lead back to the tier."""
+
+
+def check_prerequisite(*, tier_id: str, prerequisite_id: str,
+                       prerequisites: Mapping[str, str | None]) -> None:
+    """Refuse (``PrerequisiteCycle``) a prerequisite that is the tier itself or whose own chain of
+    prerequisites leads back to it: a tier in a loop could never unlock. ``prerequisites`` maps each
+    tier id of the campaign to the id of its prerequisite (None for none). The old routes checked
+    neither. A loop elsewhere in stored data ends the walk; it is not this tier's to refuse."""
+    if not isinstance(prerequisites, Mapping):
+        raise ValueError(f"check_prerequisite: prerequisites {prerequisites!r} is not a mapping")  # noqa: TRY004
+    if prerequisite_id == tier_id:
+        raise PrerequisiteCycle(f"tier {tier_id} cannot be its own prerequisite")
+    path, seen, here = [tier_id, prerequisite_id], {prerequisite_id}, prerequisites.get(prerequisite_id)
+    while here is not None and here not in seen:
+        path.append(here)
+        if here == tier_id:
+            raise PrerequisiteCycle("prerequisites would form a loop: " + " -> ".join(path))
+        seen.add(here)
+        here = prerequisites.get(here)
 
 
 @dataclass(frozen=True, kw_only=True)
