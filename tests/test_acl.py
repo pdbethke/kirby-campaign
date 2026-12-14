@@ -178,3 +178,14 @@ def test_project_refuses_a_bare_string_type_and_a_bare_int_tier():
         project(ShareTier.OWNER, "character", PAYLOAD)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="is not a ShareTier"):
         project(3, EntityType.CHARACTER, PAYLOAD)  # type: ignore[arg-type]
+
+
+# -- can_read_pages ----------------------------------------------------------------------------
+
+def test_the_pages_are_read_from_observer_up():
+    from kirby_campaign.acl import can_read_pages
+
+    assert [(t.name, can_read_pages(t)) for t in ShareTier] == [
+        ("NONE", False), ("LIMITED", False), ("OBSERVER", True), ("OWNER", True)]
+    with pytest.raises(ValueError, match="is not a ShareTier"):
+        can_read_pages(2)  # type: ignore[arg-type]

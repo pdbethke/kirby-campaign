@@ -29,7 +29,12 @@ Plan 2b-2 of the kirby-api lift: the gates and vocabularies the campaign documen
   - `documents`: `EntityType` (one Enum: character, journal_entry, item, scene, event,
     relationship), `JournalKind`, `ItemKind`, `SceneKind`, `EventKind` (every value the old code
     named), `RELATABLE`, `may_create` (`NotCreatable`: a player creates only a player note) and
-    `may_read_entry` (a published entry reaches active members of its campaign, never beyond).
+    `may_read_entry` (a published entry reaches active members of its campaign, never beyond),
+    `reading_tier(*, tier, is_published, is_active_member)` (a published entry is READ at OBSERVER at
+    least by an active member, even over an explicit LIMITED grant; publication gives a non-member
+    nothing), and `BodyFormat` (markdown, html, plaintext) and `PageType` (text, image, pdf, video),
+    the journal page vocabularies the old model's comments named. `acl.can_read_pages(tier)`: the
+    pages are the body, read from OBSERVER up (a LIMITED reader sees the whitelist and no page).
   - `sessions`: `SummaryState`, `check_move` (`MoveRefused`; R8, a restated state is no move),
     `on_end`, `may_read_event` (the GM, or a participant of the event's session).
   - `investigation`: `evaluate_unlocks(tiers, unlocked, check)` with `Tier`, `Check`, `Unlock`,

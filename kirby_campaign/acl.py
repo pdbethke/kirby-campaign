@@ -82,6 +82,14 @@ def can_read(tier: ShareTier) -> bool:
     return tier >= ShareTier.LIMITED
 
 
+def can_read_pages(tier: ShareTier) -> bool:
+    """The pages are the body of an entry: OBSERVER and OWNER read them, a LIMITED reader sees only
+    the whitelist (``LIMITED_FIELDS``) and nothing else, so no page."""
+    if not isinstance(tier, ShareTier):
+        raise ValueError(f"can_read_pages: {tier!r} is not a ShareTier")  # noqa: TRY004
+    return tier >= ShareTier.OBSERVER
+
+
 def can_edit(tier: ShareTier) -> bool:
     """Only OWNER changes a document."""
     return tier >= ShareTier.OWNER

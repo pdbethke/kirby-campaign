@@ -135,3 +135,47 @@ def test_an_unpublished_entry_is_not_read_without_a_share_even_by_a_member():
 def test_may_read_entry_refuses_a_non_bool():
     with pytest.raises(ValueError, match="is_published .* is not a bool"):
         may_read_entry(ShareTier.NONE, is_published="yes", is_active_member=True)  # type: ignore[arg-type]
+
+
+# -- reading_tier ----------------------------------------------------------------------------
+
+from kirby_campaign.documents import BodyFormat, PageType, reading_tier
+
+
+@pytest.mark.parametrize("tier", list(ShareTier))
+def test_a_published_entry_reads_at_observer_at_least_for_an_active_member(tier):
+    assert reading_tier(tier=tier, is_published=True, is_active_member=True) is max(
+        tier, ShareTier.OBSERVER)
+
+
+def test_an_explicit_limited_grant_on_a_published_entry_reads_at_observer():
+    assert reading_tier(tier=ShareTier.LIMITED, is_published=True,
+                        is_active_member=True) is ShareTier.OBSERVER
+
+
+def test_publication_gives_a_non_member_nothing():
+    for tier in ShareTier:
+        assert reading_tier(tier=tier, is_published=True, is_active_member=False) is tier
+
+
+@pytest.mark.parametrize("tier", list(ShareTier))
+@pytest.mark.parametrize("member", [True, False])
+def test_an_unpublished_entry_reads_at_the_tier_it_was_given(tier, member):
+    assert reading_tier(tier=tier, is_published=False, is_active_member=member) is tier
+
+
+def test_reading_tier_refuses_wrong_types():
+    with pytest.raises(ValueError, match="is not a ShareTier"):
+        reading_tier(tier=1, is_published=True, is_active_member=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="is_published .* is not a bool"):
+        reading_tier(tier=ShareTier.NONE, is_published=1, is_active_member=True)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="is_active_member .* is not a bool"):
+        reading_tier(tier=ShareTier.NONE, is_published=True, is_active_member="y")  # type: ignore[arg-type]
+
+
+# -- the page vocabularies ---------------------------------------------------------------------
+
+
+def test_the_page_vocabularies_are_what_the_old_model_named():
+    assert [m.value for m in BodyFormat] == ["markdown", "html", "plaintext"]
+    assert [m.value for m in PageType] == ["text", "image", "pdf", "video"]

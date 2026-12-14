@@ -94,6 +94,25 @@ class EventKind(Enum):
     REVELATION = "revelation"
 
 
+class BodyFormat(Enum):
+    """How a journal page's body is written. The old model's column comment named these three;
+    ``markdown`` is the only value stored in the real data."""
+
+    MARKDOWN = "markdown"
+    HTML = "html"
+    PLAINTEXT = "plaintext"
+
+
+class PageType(Enum):
+    """What a journal page is (Foundry's page types, named by the old model's comment); ``text`` is
+    the only value stored in the real data."""
+
+    TEXT = "text"
+    IMAGE = "image"
+    PDF = "pdf"
+    VIDEO = "video"
+
+
 class NotCreatable(ValueError):
     """This person may not create a document of this kind."""
 
@@ -145,3 +164,21 @@ def may_read_entry(tier: ShareTier, *, is_published: bool, is_active_member: boo
     """
     _require_bool("may_read_entry", is_published=is_published, is_active_member=is_active_member)
     return bool(tier) or (is_published and is_active_member)
+
+
+def reading_tier(*, tier: ShareTier, is_published: bool, is_active_member: bool) -> ShareTier:
+    """The tier a person READS an entry at: ``tier`` (their ``acl.resolve_tier`` answer), raised to
+    OBSERVER when the entry is published and they are an ACTIVE member of its campaign.
+
+    Publishing is the GM releasing the entry to the table, so a member reads it whole (the old
+    route returned it unprojected), even one with an explicit LIMITED grant; a higher tier is kept.
+    Publication gives a non-member nothing: it never reaches beyond the campaign.
+    """
+    from kirby_campaign.acl import ShareTier  # here, not at the top: ``acl`` imports this module
+
+    if not isinstance(tier, ShareTier):
+        raise ValueError(f"reading_tier: tier {tier!r} is not a ShareTier")  # noqa: TRY004
+    _require_bool("reading_tier", is_published=is_published, is_active_member=is_active_member)
+    if is_published and is_active_member:
+        return max(tier, ShareTier.OBSERVER)
+    return tier
