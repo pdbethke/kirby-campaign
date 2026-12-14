@@ -12,10 +12,15 @@ Plan 2b-2 of the kirby-api lift: the gates and vocabularies the campaign documen
   `MemberRemoved(holder_sub)` (each records its act), and the settings `AppliesAtSet(applies_at)`
   and `AiGmApprovalsSet(acts)` (no act: a setting is a person's). A `frozenset[GmAct]` field goes
   on the wire as a sorted list of values.
+- `CampaignRestored()`: an archived campaign made active again. It records no act, because an AI GM
+  never restores a campaign: `may_restore_campaign(author)` / `RestoreIsPersons` refuses an AI GM or
+  the system by name. Archiving is a gated act, so an AI GM undoing it ungated would undo what a
+  person had to approve.
 - `BibleField`: the bible's nine writable fields. `BibleWritten.changes` maps each `BibleField` written
-  to its JSON value (non-empty; a bare-string key or a non-JSON value is refused), so a gated
-  write is applied from the log entry when a person approves. `from_wire` raises `ValueError`
-  naming an unknown field, and an `AiGmApprovalsSet` payload that is not a list.
+  to its JSON value (non-empty; a bare-string key or a non-JSON value is refused, NaN and infinity
+  included, since JSONB has no such number), so a gated write is applied from the log entry when a
+  person approves. `from_wire` raises `ValueError` naming an unknown field, and an
+  `AiGmApprovalsSet` payload that is not a list.
 - `may_change_settings(author)` / `SettingsArePersons`: only a PERSON changes a campaign setting;
   an AI GM or the system is refused by name (R9).
 - `MemberStatus.PENDING`: an AI GM's gated add waiting for a person; holds no access. Nothing in
@@ -26,23 +31,30 @@ Plan 2b-2 of the kirby-api lift: the gates and vocabularies the campaign documen
     entity_grant)` (GM, owner, page grant, entity grant, else NONE), `can_read`, `can_edit`,
     `project(tier, entity_type, payload)` and `LIMITED_FIELDS` (the whitelist per type; LIMITED on a
     type with none raises `NoLimitedView`, it never returns everything), `SHAREABLE`.
+    `can_read_pages(tier)`: the pages are the body, read from OBSERVER up (a LIMITED reader sees the
+    whitelist and no page). `can_read`, `can_edit` and `can_read_pages` refuse a bare int: the tier
+    is a `ShareTier`.
   - `documents`: `EntityType` (one Enum: character, journal_entry, item, scene, event,
     relationship), `JournalKind`, `ItemKind`, `SceneKind`, `EventKind` (every value the old code
-    named), `RELATABLE`, `may_create` (`NotCreatable`: a player creates only a player note) and
-    `may_read_entry` (a published entry reaches active members of its campaign, never beyond),
+    named), `RELATABLE`, `may_create` (`NotCreatable`: a player creates only a player note),
     `may_read_relationship(*, is_gm, is_active_member, live_share)` (the GM reads every edge; an active
     member reads one shared with them; a share grants nothing to a non-member; `is_secret` is no input),
     `reading_tier(*, tier, is_published, is_active_member)` (a published entry is READ at OBSERVER at
     least by an active member, even over an explicit LIMITED grant; publication gives a non-member
     nothing), and `BodyFormat` (markdown, html, plaintext) and `PageType` (text, image, pdf, video),
-    the journal page vocabularies the old model's comments named. `may_publish(*, is_gm)` (publishing or withdrawing an entry is the GM's, whatever tier is
-    held). `acl.can_read_pages(tier)`: the
-    pages are the body, read from OBSERVER up (a LIMITED reader sees the whitelist and no page).
+    the journal page vocabularies the old model's comments named.
+  - `documents.may_publish(*, is_gm)`: publishing or withdrawing an entry is the GM's, whatever tier
+    is held.
+  - `documents.normalise_tag` (trim and lowercase; `BlankTag` for a blank one): the one form of a
+    tag, a document's or a knowledge tier's.
   - `sessions`: `SummaryState`, `check_move` (`MoveRefused`; R8, a restated state is no move),
-    `on_end`, `may_read_event` (the GM, or a participant of the event's session), `may_read_session` (the GM, or a
-    participant of the session).
+    `on_end`, and `may_read_by_session(*, is_gm, is_active_member, listed)`: the GM reads every
+    session and event; an active member reads a session that lists them and an event whose session
+    lists them; a listing held by a removed or waiting member reads nothing; an event with no
+    session is the GM's alone.
   - `investigation`: `evaluate_unlocks(tiers, unlocked, check)` with `Tier`, `Check`, `Unlock`,
-    `Unlocks` (the result: the newly unlocked tiers and the blocked ones), `Blocked`, `BlockReason`, `UnlockMethod`, `TierSource`, `Confidence`, `LinkType`, `TIERABLE`.
+    `Unlocks` (the result: the newly unlocked tiers and the blocked ones), `Blocked`, `BlockReason`,
+    `UnlockMethod`, `TierSource`, `Confidence`, `LinkType`, `TIERABLE`.
     A tier unlocked earlier in the same call satisfies a later dependant (the old loop's cascade).
     `Tier.tier` is the tier number and the function evaluates in ascending number, ties by id,
     whatever order it is given: a dependant of a LOWER number than its prerequisite does not
@@ -50,13 +62,14 @@ Plan 2b-2 of the kirby-api lift: the gates and vocabularies the campaign documen
     `satisfied_*` must be a `frozenset` (a `str` would make the gates substring matches), `made_by`
     an int or None. A blank or whitespace-only `skill` or `prerequisite_relationship` is refused
     (None means no gate): a deliberate difference from the old loop, which gate-checked `""` but
-    recorded the unlock as `gm_grant`, where this would have said `ROLL`; neither means anything. The source Enum is `TierSource` because
-    `KnowledgeSource` is already `knowledge.py`'s passage record.
+    recorded the unlock as `gm_grant`, where this would have said `ROLL`; neither means anything.
+    The source Enum is `TierSource` because `KnowledgeSource` is already `knowledge.py`'s passage
+    record.
   - `investigation.may_read_tier(*, is_gm, is_active_member, holds_unlock)`: the GM reads every tier, an
     active member the tiers whose unlock they hold, a person with no standing none (an unlock held by a
-    removed or waiting member opens nothing). `normalise_tag` (trim and lowercase; `BlankTag` for a
-    blank one). `check_prerequisite(*, tier_id, prerequisite_id, prerequisites)`: refuses
-    (`PrerequisiteCycle`) a prerequisite that is the tier or whose chain leads back to it.
+    removed or waiting member opens nothing). `check_prerequisite(*, tier_id, prerequisite_id,
+    prerequisites)`: refuses (`PrerequisiteCycle`) a prerequisite that is the tier or whose chain
+    leads back to it.
 
 ## 0.5.0
 

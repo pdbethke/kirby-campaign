@@ -82,21 +82,6 @@ class BlockReason(Enum):
     PREREQUISITE_ITEM = "prerequisite_item"
 
 
-class BlankTag(ValueError):
-    """A tag with nothing in it once trimmed."""
-
-
-def normalise_tag(tag: str) -> str:
-    """The one form of a tier tag: trimmed and lowercased (the old route's ``strip().lower()``),
-    so 'Paper Clip' and ' paper clip' are one tag. A blank tag is refused (``BlankTag``)."""
-    if not isinstance(tag, str):
-        raise ValueError(f"normalise_tag: {tag!r} is not a str")  # noqa: TRY004
-    normal = tag.strip().lower()
-    if not normal:
-        raise BlankTag("a tag must not be blank")
-    return normal
-
-
 def may_read_tier(*, is_gm: bool, is_active_member: bool, holds_unlock: bool) -> bool:
     """May this person read a knowledge tier? The GM reads every one; an ACTIVE member reads a tier
     whose unlock they hold; anyone else reads none.

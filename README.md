@@ -185,7 +185,9 @@ the service loads the rows and stores the result.
   Their events are `CampaignRenamed`, `CampaignArchived`, `BibleWritten` (carrying the stated `BibleField`
   changes, so a queued write is applied from the entry), `MemberAdded` and `MemberRemoved`. The settings events
   `AppliesAtSet` and `AiGmApprovalsSet` record no act, and `may_change_settings` refuses an AI GM by name
-  (`SettingsArePersons`): a campaign setting is a person's.
+  (`SettingsArePersons`): a campaign setting is a person's. `CampaignRestored` (an archived campaign made
+  active again) records no act either: `may_restore_campaign` refuses an AI GM by name (`RestoreIsPersons`),
+  so an AI GM cannot undo an archive a person may have had to approve.
 - **New vocabularies.** `Genre`, `MemberStatus.PENDING` (an AI GM's gated add, holding no access) and, for
   the documents, `EntityType`, `JournalKind`, `ItemKind`, `SceneKind`, `EventKind`, `BodyFormat`, `PageType`,
   `SummaryState`, `ShareTier`, `TierSource`, `Confidence`, `LinkType`, `UnlockMethod` and `BlockReason`. The
@@ -193,16 +195,18 @@ the service loads the rows and stores the result.
 - **`acl`.** `ShareTier` (`NONE`, `LIMITED`, `OBSERVER`, `OWNER`), `resolve_tier` (the GM, the owner, a page
   grant, an entity grant, else none), `can_read`, `can_read_pages` (the pages are the body: OBSERVER up),
   `can_edit`, `project` with `LIMITED_FIELDS` (a LIMITED reader receives the whitelisted fields of the type; a
-  type with none raises `NoLimitedView` and never returns everything) and `SHAREABLE`.
+  type with none raises `NoLimitedView` and never returns everything) and `SHAREABLE`. Every tier gate refuses
+  a bare int.
 - **`documents`.** `may_create` (a player creates only a player note), `may_publish` (publishing is the GM's),
-  `may_read_entry`, `reading_tier` (an active member reads a published entry at OBSERVER at least),
-  `may_read_relationship` (the GM, or an active member the edge is shared with) and `RELATABLE`.
+  `reading_tier` (an active member reads a published entry at OBSERVER at least), `may_read_relationship`
+  (the GM, or an active member the edge is shared with), `normalise_tag` (the one form of a tag, a document's
+  or a tier's; `BlankTag`) and `RELATABLE`.
 - **`sessions`.** `check_move` (summary states move `unstarted`, `draft`, `published`, and `published` back to
-  `draft`; `MoveRefused` names both states), `on_end`, `may_read_session` and `may_read_event` (the GM, or a
-  participant of the session).
+  `draft`; `MoveRefused` names both states), `on_end` and `may_read_by_session` (the GM, or an active member
+  listed on the session; an event is read through its session, and one with no session is the GM's alone).
 - **`investigation`.** `evaluate_unlocks(tiers, unlocked, check)` says which knowledge tiers a roll unlocks
   and which stay blocked, with `BlockReason` values, evaluating in ascending tier number so a prerequisite
-  cascades within one call. Beside it `may_read_tier`, `normalise_tag` and `check_prerequisite` (a loop is
+  cascades within one call. Beside it `may_read_tier` and `check_prerequisite` (a loop is
   `PrerequisiteCycle`). It rolls no dice and records nothing: who may record a check, and writing the unlock
   rows, are the service's.
 

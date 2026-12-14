@@ -13,7 +13,6 @@ from kirby_campaign.documents import (
     NotCreatable,
     SceneKind,
     may_create,
-    may_read_entry,
     may_read_relationship,
 )
 
@@ -110,32 +109,6 @@ def test_may_create_refuses_a_bare_string_kind_and_a_non_bool_standing():
         may_create("lore", is_gm=True, is_active_member=True)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="is_gm 1 is not a bool"):
         may_create(JournalKind.LORE, is_gm=1, is_active_member=True)  # type: ignore[arg-type]
-
-
-# -- may_read_entry --------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("tier", [ShareTier.LIMITED, ShareTier.OBSERVER, ShareTier.OWNER])
-def test_a_share_reads_even_an_unpublished_entry_and_beyond_membership(tier):
-    assert may_read_entry(tier, is_published=False, is_active_member=False) is True
-
-
-def test_a_published_entry_is_read_by_an_active_member():
-    assert may_read_entry(ShareTier.NONE, is_published=True, is_active_member=True) is True
-
-
-def test_a_published_entry_is_never_read_beyond_the_campaign():
-    # the old gate had no campaign check: any signed-in person of any organisation read it
-    assert may_read_entry(ShareTier.NONE, is_published=True, is_active_member=False) is False
-
-
-def test_an_unpublished_entry_is_not_read_without_a_share_even_by_a_member():
-    assert may_read_entry(ShareTier.NONE, is_published=False, is_active_member=True) is False
-
-
-def test_may_read_entry_refuses_a_non_bool():
-    with pytest.raises(ValueError, match="is_published .* is not a bool"):
-        may_read_entry(ShareTier.NONE, is_published="yes", is_active_member=True)  # type: ignore[arg-type]
 
 
 # -- reading_tier ----------------------------------------------------------------------------

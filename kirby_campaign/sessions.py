@@ -59,26 +59,19 @@ def on_end(current: SummaryState) -> SummaryState:
     return SummaryState.DRAFT if current is SummaryState.UNSTARTED else current
 
 
-def may_read_event(*, is_gm: bool, session_participant: bool) -> bool:
-    """May this person read a narrative event? The GM reads all. An active member reads an event
-    only if they took part in its session. An event with no session is the GM's alone.
+def may_read_by_session(*, is_gm: bool, is_active_member: bool, listed: bool) -> bool:
+    """May this person read a session, or a narrative event through its session? The GM reads
+    all. An ACTIVE member reads a session only if they are listed on it, and an event only if they
+    are listed on the event's session (kirby-api's list and get filtered on the participant array
+    and on nothing else, so a member who did not attend never saw it). A listing held by a person
+    who is not an active member (removed, or waiting) reads nothing. An event with no session has
+    no listing (``listed`` False): it is the GM's alone.
 
-    The caller states ``session_participant``: True only for an ACTIVE member listed on the
-    event's session; False for an event with no session, a session they did not attend, or a
-    person who is not an active member.
-    """
-    for name, value in (("is_gm", is_gm), ("session_participant", session_participant)):
+    Both facts are the caller's to state, and the AND is here: ``is_active_member`` is the
+    person's standing in the campaign, ``listed`` whether the session's participant set names
+    them."""
+    for name, value in (("is_gm", is_gm), ("is_active_member", is_active_member),
+                        ("listed", listed)):
         if not isinstance(value, bool):
-            raise ValueError(f"may_read_event: {name} {value!r} is not a bool")  # noqa: TRY004
-    return is_gm or session_participant
-
-
-def may_read_session(*, is_gm: bool, session_participant: bool) -> bool:
-    """May this person read a session? The GM reads all; an active member reads a session only if
-    they are listed on it (kirby-api's list and get filtered on the participant array and on
-    nothing else, so a member who did not attend never saw it). The caller states
-    ``session_participant``: True only for an ACTIVE member listed on the session."""
-    for name, value in (("is_gm", is_gm), ("session_participant", session_participant)):
-        if not isinstance(value, bool):
-            raise ValueError(f"may_read_session: {name} {value!r} is not a bool")  # noqa: TRY004
-    return is_gm or session_participant
+            raise ValueError(f"may_read_by_session: {name} {value!r} is not a bool")  # noqa: TRY004
+    return is_gm or (is_active_member and listed)

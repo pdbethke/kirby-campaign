@@ -330,7 +330,8 @@ def test_a_gate_that_is_not_a_string_is_refused():
 
 # -- may_read_tier ----------------------------------------------------------------------------
 
-from kirby_campaign.investigation import BlankTag, may_read_tier, normalise_tag
+from kirby_campaign.documents import BlankTag, normalise_tag
+from kirby_campaign.investigation import may_read_tier
 
 
 @pytest.mark.parametrize("gm,member,unlock,expected", [

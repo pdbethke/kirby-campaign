@@ -23,6 +23,7 @@ effect immediately, from the campaign's setting. Records of what happened
 """
 from __future__ import annotations
 
+import math
 import types
 import typing
 from collections.abc import Mapping
@@ -384,6 +385,15 @@ class CampaignArchived(CampaignEvent):
     format_version: ClassVar[int] = 1
 
 
+@dataclass(frozen=True)
+class CampaignRestored(CampaignEvent):
+    """An archived campaign was restored (made active again). AT_ONCE and no GM act: restoring is
+    a person's (``may_restore_campaign``), so an AI GM never does it and no policy can gate it."""
+
+    kind: ClassVar[str] = "campaign_restored"
+    format_version: ClassVar[int] = 1
+
+
 class BibleField(Enum):
     """The campaign bible's writable fields: the keys of a ``BibleWritten``."""
 
@@ -399,7 +409,11 @@ class BibleField(Enum):
 
 
 def _json_safe(value: Any) -> bool:
-    if value is None or isinstance(value, str | int | float | bool):
+    """A JSON value: None, a str, an int, a bool, a FINITE float, or a list or str-keyed object of
+    them. NaN and infinity are refused: JSON has no such number and JSONB rejects them."""
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if value is None or isinstance(value, str | int | bool):
         return True
     if isinstance(value, list):
         return all(_json_safe(v) for v in value)
@@ -572,6 +586,7 @@ _FOLLOWS_SETTING: dict[type[CampaignEvent], bool] = {
     ChangeWithdrawn: False,
     CampaignRenamed: False,
     CampaignArchived: False,
+    CampaignRestored: False,
     BibleWritten: False,
     MemberAdded: False,
     MemberRemoved: False,
@@ -598,6 +613,7 @@ _ACTS: dict[type[CampaignEvent], frozenset[GmAct]] = {
     ChangeWithdrawn: frozenset(),
     CampaignRenamed: frozenset({GmAct.RENAME_CAMPAIGN}),
     CampaignArchived: frozenset({GmAct.ARCHIVE_CAMPAIGN}),
+    CampaignRestored: frozenset(),
     BibleWritten: frozenset({GmAct.WRITE_BIBLE}),
     MemberAdded: frozenset({GmAct.ADD_MEMBER}),
     MemberRemoved: frozenset({GmAct.REMOVE_MEMBER}),
@@ -812,3 +828,23 @@ def may_change_settings(author: AuthorKind) -> None:
         raise ValueError(f"may_change_settings: author {author!r} is not an AuthorKind")  # noqa: TRY004
     if author is not AuthorKind.PERSON:
         raise SettingsArePersons(f"{author.value} cannot change a campaign setting: only a person can")
+
+
+class RestoreIsPersons(ValueError):
+    """An archived campaign restored by someone who is not a person; ``reason`` says who."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(reason)
+
+
+def may_restore_campaign(author: AuthorKind) -> None:
+    """Whether this kind of author may restore an archived campaign. Only a PERSON: archiving is
+    a gated act an AI GM's policy can hold for a person, so an AI GM undoing it ungated would undo
+    what a person had to approve; a system record is not a decision. Passes silently; otherwise
+    raises ``RestoreIsPersons`` naming the kind."""
+    if not isinstance(author, AuthorKind):
+        raise ValueError(f"may_restore_campaign: author {author!r} is not an AuthorKind")  # noqa: TRY004
+    if author is not AuthorKind.PERSON:
+        raise RestoreIsPersons(
+            f"{author.value} cannot restore an archived campaign: only a person can")

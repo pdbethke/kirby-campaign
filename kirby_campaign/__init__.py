@@ -37,6 +37,7 @@ from kirby_campaign.campaign_log import (
     CampaignArchived,
     CampaignEvent,
     CampaignRenamed,
+    CampaignRestored,
     ChangeAppliedNow,
     ChangeWithdrawn,
     GmAct,
@@ -47,6 +48,7 @@ from kirby_campaign.campaign_log import (
     NotWithdrawable,
     Rebased,
     RegressionXp,
+    RestoreIsPersons,
     SettingsArePersons,
     Timing,
     Trigger,
@@ -61,6 +63,7 @@ from kirby_campaign.campaign_log import (
     acts_of,
     from_wire,
     may_change_settings,
+    may_restore_campaign,
     may_withdraw,
     needs_person,
     regression_xp,
@@ -77,6 +80,7 @@ from kirby_campaign.campaign_roles import (
 )
 from kirby_campaign.documents import (
     RELATABLE,
+    BlankTag,
     BodyFormat,
     EntityType,
     EventKind,
@@ -87,8 +91,8 @@ from kirby_campaign.documents import (
     SceneKind,
     may_create,
     may_publish,
-    may_read_entry,
     may_read_relationship,
+    normalise_tag,
     reading_tier,
 )
 from kirby_campaign.history import (
@@ -132,7 +136,6 @@ from kirby_campaign.hits import (
 )
 from kirby_campaign.investigation import (
     TIERABLE,
-    BlankTag,
     Blocked,
     BlockReason,
     Check,
@@ -147,7 +150,6 @@ from kirby_campaign.investigation import (
     check_prerequisite,
     evaluate_unlocks,
     may_read_tier,
-    normalise_tag,
 )
 from kirby_campaign.knowledge import (
     CampaignNotes,
@@ -201,8 +203,7 @@ from kirby_campaign.sessions import (
     MoveRefused,
     SummaryState,
     check_move,
-    may_read_event,
-    may_read_session,
+    may_read_by_session,
     on_end,
 )
 from kirby_campaign.team import (
@@ -337,6 +338,7 @@ __all__ = [
     "CampaignLayer",
     "CampaignNotes",
     "CampaignRenamed",
+    "CampaignRestored",
     "CampaignRole",
     "Cause",
     "Chain",
@@ -404,6 +406,7 @@ __all__ = [
     "Rebased",
     "RegressionXp",
     "Relation",
+    "RestoreIsPersons",
     "RosterRefusal",
     "RosterStatus",
     "RulingRecord",
@@ -489,11 +492,10 @@ __all__ = [
     "may_create",
     "may_fight_in",
     "may_publish",
-    "may_read_entry",
-    "may_read_event",
+    "may_read_by_session",
     "may_read_relationship",
-    "may_read_session",
     "may_read_tier",
+    "may_restore_campaign",
     "may_submit",
     "may_withdraw",
     "mode_of",

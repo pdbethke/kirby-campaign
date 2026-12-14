@@ -131,6 +131,22 @@ def _require_bool(owner: str, **values: object) -> None:
             raise ValueError(f"{owner}: {name} {value!r} is not a bool")  # noqa: TRY004
 
 
+class BlankTag(ValueError):
+    """A tag with nothing in it once trimmed."""
+
+
+def normalise_tag(tag: str) -> str:
+    """The one form of a tag, a document's or a tier's: trimmed and lowercased (the old routes'
+    ``strip().lower()``), so 'Paper Clip' and ' paper clip' are one tag. A blank tag is refused
+    (``BlankTag``)."""
+    if not isinstance(tag, str):
+        raise ValueError(f"normalise_tag: {tag!r} is not a str")  # noqa: TRY004
+    normal = tag.strip().lower()
+    if not normal:
+        raise BlankTag("a tag must not be blank")
+    return normal
+
+
 def may_publish(*, is_gm: bool) -> bool:
     """Publishing an entry (and withdrawing it) is the GM's, whatever tier the person holds: a
     published entry reads whole to every active member (``reading_tier``), so the one who releases
@@ -157,21 +173,6 @@ def may_create(kind: JournalKind | ItemKind | SceneKind, *, is_gm: bool,
     if is_active_member and kind is JournalKind.PLAYER_NOTE:
         return
     raise NotCreatable(kind, is_gm=is_gm, is_active_member=is_active_member)
-
-
-def may_read_entry(tier: ShareTier, *, is_published: bool, is_active_member: bool) -> bool:
-    """May this person read a journal entry? By a share (any tier above NONE), or because the
-    entry is published and they are an ACTIVE member of its campaign.
-
-    Closes a hole: the old gate was "a share, or published", with no campaign check, so a
-    published entry was readable by any signed-in person of any organisation. A published entry
-    reaches the campaign's active members and nobody beyond it.
-
-    The tier is the caller's ``acl.resolve_tier`` answer. ``ShareTier.NONE`` is 0, so any grant
-    is truthy; this module does not import ``acl`` (``acl`` imports ``EntityType`` from here).
-    """
-    _require_bool("may_read_entry", is_published=is_published, is_active_member=is_active_member)
-    return bool(tier) or (is_published and is_active_member)
 
 
 def may_read_relationship(*, is_gm: bool, is_active_member: bool, live_share: bool) -> bool:

@@ -78,7 +78,10 @@ def resolve_tier(*, is_gm: bool, is_owner: bool, page_grant: ShareTier | None,
 
 
 def can_read(tier: ShareTier) -> bool:
-    """LIMITED, OBSERVER and OWNER read, each in their own measure."""
+    """LIMITED, OBSERVER and OWNER read, each in their own measure. A bare int is refused: the
+    tier is a ``ShareTier``, so ``can_read(1)`` is an error, not True."""
+    if not isinstance(tier, ShareTier):
+        raise ValueError(f"can_read: {tier!r} is not a ShareTier")  # noqa: TRY004
     return tier >= ShareTier.LIMITED
 
 
@@ -91,7 +94,9 @@ def can_read_pages(tier: ShareTier) -> bool:
 
 
 def can_edit(tier: ShareTier) -> bool:
-    """Only OWNER changes a document."""
+    """Only OWNER changes a document. A bare int is refused, as ``can_read`` refuses one."""
+    if not isinstance(tier, ShareTier):
+        raise ValueError(f"can_edit: {tier!r} is not a ShareTier")  # noqa: TRY004
     return tier >= ShareTier.OWNER
 
 

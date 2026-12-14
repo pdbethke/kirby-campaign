@@ -9,8 +9,7 @@ from kirby_campaign.sessions import (
     MoveRefused,
     SummaryState,
     check_move,
-    may_read_event,
-    may_read_session,
+    may_read_by_session,
     on_end,
 )
 
@@ -68,30 +67,24 @@ def test_on_end_refuses_a_bare_string():
         on_end("unstarted")  # type: ignore[arg-type]
 
 
-@pytest.mark.parametrize("is_gm,participant,expected", [
-    (True, True, True),
-    (True, False, True),    # the GM reads all, an event with no session included
-    (False, True, True),    # took part in its session
-    (False, False, False),  # not in it, or an event with no session: the GM's alone
+@pytest.mark.parametrize("is_gm,active,listed,expected", [
+    (True, True, True, True),
+    (True, False, False, True),    # the GM reads all, an event with no session included
+    (True, True, False, True),
+    (False, True, True, True),     # an active member listed on the session
+    (False, True, False, False),   # not listed, or an event with no session: the GM's alone
+    (False, False, True, False),   # listed, but removed or waiting: a listing grants nothing
+    (False, False, False, False),
 ])
-def test_who_reads_an_event(is_gm, participant, expected):
-    assert may_read_event(is_gm=is_gm, session_participant=participant) is expected
+def test_who_reads_by_session(is_gm, active, listed, expected):
+    assert may_read_by_session(is_gm=is_gm, is_active_member=active, listed=listed) is expected
 
 
-def test_may_read_event_refuses_a_non_bool():
-    with pytest.raises(ValueError, match="session_participant None is not a bool"):
-        may_read_event(is_gm=False, session_participant=None)  # type: ignore[arg-type]
-
-
-@pytest.mark.parametrize("is_gm,participant,expected", [
-    (True, False, True), (True, True, True), (False, True, True), (False, False, False),
+@pytest.mark.parametrize("kwargs", [
+    {"is_gm": 1, "is_active_member": True, "listed": True},
+    {"is_gm": False, "is_active_member": None, "listed": True},
+    {"is_gm": False, "is_active_member": True, "listed": "yes"},
 ])
-def test_who_reads_a_session(is_gm, participant, expected):
-    assert may_read_session(is_gm=is_gm, session_participant=participant) is expected
-
-
-@pytest.mark.parametrize("kwargs", [{"is_gm": 1, "session_participant": True},
-                                    {"is_gm": False, "session_participant": None}])
-def test_may_read_session_refuses_a_non_bool(kwargs):
+def test_may_read_by_session_refuses_a_non_bool(kwargs):
     with pytest.raises(ValueError, match="is not a bool"):
-        may_read_session(**kwargs)  # type: ignore[arg-type]
+        may_read_by_session(**kwargs)  # type: ignore[arg-type]

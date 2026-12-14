@@ -128,6 +128,14 @@ def test_can_read_includes_limited_observer_owner():
     assert [can_read(t) for t in ShareTier] == [False, True, True, True]
 
 
+@pytest.mark.parametrize("gate", [can_read, can_edit], ids=lambda g: g.__name__)
+@pytest.mark.parametrize("bare", [1, 3, True, "owner"])
+def test_can_read_and_can_edit_refuse_a_bare_value(gate, bare):
+    # can_read(1) was True: an int compared as a tier
+    with pytest.raises(ValueError, match=f"{gate.__name__}: .* is not a ShareTier"):
+        gate(bare)
+
+
 # -- project ---------------------------------------------------------------------------------
 
 PAYLOAD = {

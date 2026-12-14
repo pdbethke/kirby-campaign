@@ -20,6 +20,7 @@ from kirby_campaign.campaign_log import (
     BibleWritten,
     CampaignArchived,
     CampaignRenamed,
+    CampaignRestored,
     ChangeAppliedNow,
     ChangeWithdrawn,
     GmAct,
@@ -29,6 +30,7 @@ from kirby_campaign.campaign_log import (
     ModeSwitched,
     NotWithdrawable,
     Rebased,
+    RestoreIsPersons,
     SettingsArePersons,
     Timing,
     VersionApproved,
@@ -42,6 +44,7 @@ from kirby_campaign.campaign_log import (
     acts_of,
     from_wire,
     may_change_settings,
+    may_restore_campaign,
     may_withdraw,
     needs_person,
     to_wire,
@@ -73,6 +76,7 @@ SAMPLES = [
     ChangeWithdrawn(7, "changed my mind"),
     CampaignRenamed("The Long Night"),
     CampaignArchived(),
+    CampaignRestored(),
     BibleWritten({BibleField.TONE: "grim", BibleField.HOUSE_RULES: {"max_ap": 50},
                   BibleField.TONAL_TOUCHSTONES: ["a", "b"], BibleField.ERA: None}),
     MemberAdded("sub-9", CampaignRole.PLAYER),
@@ -98,6 +102,7 @@ TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
     "change_withdrawn": (Timing.AT_ONCE, Timing.AT_ONCE),
     "campaign_renamed": (Timing.AT_ONCE, Timing.AT_ONCE),
     "campaign_archived": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "campaign_restored": (Timing.AT_ONCE, Timing.AT_ONCE),
     "bible_written": (Timing.AT_ONCE, Timing.AT_ONCE),
     "member_added": (Timing.AT_ONCE, Timing.AT_ONCE),
     "member_removed": (Timing.AT_ONCE, Timing.AT_ONCE),
@@ -493,6 +498,7 @@ def test_new_gm_acts_exist():
 def test_new_events_record_their_acts_and_settings_record_none():
     assert acts_of(CampaignRenamed("n")) == {GmAct.RENAME_CAMPAIGN}
     assert acts_of(CampaignArchived()) == {GmAct.ARCHIVE_CAMPAIGN}
+    assert acts_of(CampaignRestored()) == frozenset()  # a person's, never a gated GM act
     assert acts_of(BibleWritten({BibleField.TONE: "x"})) == {GmAct.WRITE_BIBLE}
     assert acts_of(MemberAdded("s", CampaignRole.GM)) == {GmAct.ADD_MEMBER}
     assert acts_of(MemberRemoved("s")) == {GmAct.REMOVE_MEMBER}
@@ -550,6 +556,20 @@ def test_settings_are_a_persons():
         may_change_settings("person")  # type: ignore[arg-type]
 
 
+def test_restoring_a_campaign_is_a_persons():
+    may_restore_campaign(AuthorKind.PERSON)
+    for kind in (AuthorKind.AI_GM, AuthorKind.SYSTEM):
+        with pytest.raises(RestoreIsPersons, match=kind.value):
+            may_restore_campaign(kind)
+    with pytest.raises(ValueError, match="AuthorKind"):
+        may_restore_campaign("person")  # type: ignore[arg-type]
+
+
+def test_campaign_restored_is_on_the_wire_with_no_fields():
+    assert to_wire(CampaignRestored()) == {}
+    assert from_wire("campaign_restored", 1, {}) == CampaignRestored()
+
+
 def test_bible_written_carries_its_changes_on_the_wire():
     event = BibleWritten({BibleField.TONE: "grim", BibleField.TONAL_TOUCHSTONES: ["a"]})
     wire = to_wire(event)
@@ -572,6 +592,19 @@ def test_bible_written_refuses_nothing_and_a_bare_string_key():
         BibleWritten([("tone", "x")])  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="JSON"):
         BibleWritten({BibleField.TONE: object()})
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"),
+                                 [1.0, float("nan")], {"max_ap": float("inf")}], ids=repr)
+def test_bible_written_refuses_a_non_finite_number(bad):
+    # JSON has no NaN or infinity; one reaching JSONB is a database error
+    with pytest.raises(ValueError, match="JSON"):
+        BibleWritten({BibleField.HOUSE_RULES: bad})
+
+
+def test_bible_written_keeps_a_finite_float():
+    assert BibleWritten({BibleField.HOUSE_RULES: {"ratio": 0.5}}).changes[
+        BibleField.HOUSE_RULES] == {"ratio": 0.5}
 
 
 def test_bible_written_wire_refuses_an_unknown_field():
