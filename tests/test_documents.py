@@ -179,3 +179,15 @@ def test_reading_tier_refuses_wrong_types():
 def test_the_page_vocabularies_are_what_the_old_model_named():
     assert [m.value for m in BodyFormat] == ["markdown", "html", "plaintext"]
     assert [m.value for m in PageType] == ["text", "image", "pdf", "video"]
+
+
+# -- may_publish -------------------------------------------------------------------------------
+
+
+def test_publishing_is_the_gms():
+    from kirby_campaign.documents import may_publish
+
+    assert may_publish(is_gm=True) is True
+    assert may_publish(is_gm=False) is False
+    with pytest.raises(ValueError, match="is_gm 1 is not a bool"):
+        may_publish(is_gm=1)  # type: ignore[arg-type]

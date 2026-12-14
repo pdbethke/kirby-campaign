@@ -86,6 +86,7 @@ from kirby_campaign.documents import (
     PageType,
     SceneKind,
     may_create,
+    may_publish,
     may_read_entry,
     reading_tier,
 )
@@ -477,6 +478,7 @@ __all__ = [
     "may_change_settings",
     "may_create",
     "may_fight_in",
+    "may_publish",
     "may_read_entry",
     "may_read_event",
     "may_submit",

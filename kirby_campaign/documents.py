@@ -131,6 +131,14 @@ def _require_bool(owner: str, **values: object) -> None:
             raise ValueError(f"{owner}: {name} {value!r} is not a bool")  # noqa: TRY004
 
 
+def may_publish(*, is_gm: bool) -> bool:
+    """Publishing an entry (and withdrawing it) is the GM's, whatever tier the person holds: a
+    published entry reads whole to every active member (``reading_tier``), so the one who releases
+    it is the one who runs the table. The old route let any owner-tier writer set it."""
+    _require_bool("may_publish", is_gm=is_gm)
+    return is_gm
+
+
 def may_create(kind: JournalKind | ItemKind | SceneKind, *, is_gm: bool,
                is_active_member: bool) -> None:
     """Refuse (``NotCreatable``) a creation this person may not make, else return None.

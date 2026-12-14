@@ -33,7 +33,8 @@ Plan 2b-2 of the kirby-api lift: the gates and vocabularies the campaign documen
     `reading_tier(*, tier, is_published, is_active_member)` (a published entry is READ at OBSERVER at
     least by an active member, even over an explicit LIMITED grant; publication gives a non-member
     nothing), and `BodyFormat` (markdown, html, plaintext) and `PageType` (text, image, pdf, video),
-    the journal page vocabularies the old model's comments named. `acl.can_read_pages(tier)`: the
+    the journal page vocabularies the old model's comments named. `may_publish(*, is_gm)` (publishing or withdrawing an entry is the GM's, whatever tier is
+    held). `acl.can_read_pages(tier)`: the
     pages are the body, read from OBSERVER up (a LIMITED reader sees the whitelist and no page).
   - `sessions`: `SummaryState`, `check_move` (`MoveRefused`; R8, a restated state is no move),
     `on_end`, `may_read_event` (the GM, or a participant of the event's session).
