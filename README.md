@@ -174,6 +174,41 @@ stores and calls them and decides nothing. Each is pure; the service supplies th
 
 See the CHANGELOG for the full list. Release: after the plan's whole-branch review, from merged main.
 
+## The campaign documents' rules (0.6.0)
+
+Plan 2b-2 of the kirby-api lift moves the rules for journal entries, items, scenes, sessions, events,
+relationships and knowledge tiers here. Each is pure and takes every fact as a required keyword argument;
+the service loads the rows and stores the result.
+
+- **New gates.** `GmAct` gains `RENAME_CAMPAIGN`, `ARCHIVE_CAMPAIGN`, `WRITE_BIBLE`, `ADD_MEMBER` and
+  `REMOVE_MEMBER`, so an AI GM's rename, archive, bible write and member add or remove can wait for a person.
+  Their events are `CampaignRenamed`, `CampaignArchived`, `BibleWritten` (carrying the stated `BibleField`
+  changes, so a queued write is applied from the entry), `MemberAdded` and `MemberRemoved`. The settings events
+  `AppliesAtSet` and `AiGmApprovalsSet` record no act, and `may_change_settings` refuses an AI GM by name
+  (`SettingsArePersons`): a campaign setting is a person's.
+- **New vocabularies.** `Genre`, `MemberStatus.PENDING` (an AI GM's gated add, holding no access) and, for
+  the documents, `EntityType`, `JournalKind`, `ItemKind`, `SceneKind`, `EventKind`, `BodyFormat`, `PageType`,
+  `SummaryState`, `ShareTier`, `TierSource`, `Confidence`, `LinkType`, `UnlockMethod` and `BlockReason`. The
+  service mirrors each as a CHECK generated from the Enum and pins it with a test.
+- **`acl`.** `ShareTier` (`NONE`, `LIMITED`, `OBSERVER`, `OWNER`), `resolve_tier` (the GM, the owner, a page
+  grant, an entity grant, else none), `can_read`, `can_read_pages` (the pages are the body: OBSERVER up),
+  `can_edit`, `project` with `LIMITED_FIELDS` (a LIMITED reader receives the whitelisted fields of the type; a
+  type with none raises `NoLimitedView` and never returns everything) and `SHAREABLE`.
+- **`documents`.** `may_create` (a player creates only a player note), `may_publish` (publishing is the GM's),
+  `may_read_entry`, `reading_tier` (an active member reads a published entry at OBSERVER at least),
+  `may_read_relationship` (the GM, or an active member the edge is shared with) and `RELATABLE`.
+- **`sessions`.** `check_move` (summary states move `unstarted`, `draft`, `published`, and `published` back to
+  `draft`; `MoveRefused` names both states), `on_end`, `may_read_session` and `may_read_event` (the GM, or a
+  participant of the session).
+- **`investigation`.** `evaluate_unlocks(tiers, unlocked, check)` says which knowledge tiers a roll unlocks
+  and which stay blocked, with `BlockReason` values, evaluating in ascending tier number so a prerequisite
+  cascades within one call. Beside it `may_read_tier`, `normalise_tag` and `check_prerequisite` (a loop is
+  `PrerequisiteCycle`). It rolls no dice and records nothing: who may record a check, and writing the unlock
+  rows, are the service's.
+
+The CHANGELOG has each signature. Release: Peter's call, after the plan's whole-branch review. Built locally,
+nothing pushed, merged, published or deployed.
+
 ## A note on content
 
 The **shape** here is publishable. The **teams** are not.
