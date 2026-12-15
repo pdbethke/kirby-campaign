@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.7.0
+
+Plan 2b-3 of the kirby-api lift: the bible's house rules as typed values, and the name half of
+conflict detection as pure rules. Builds on 0.6.0. No new dependency: kirby-cost is not imported
+(`tests/test_independence.py` stands).
+
+### Added
+- `bible`: `HouseRules(build_total, max_active_points_per_power, max_multipower_pool, vpp_allowed,
+  prohibitions)`, frozen, every field stated; None is a rule the bible does not state. Numbers are
+  whole numbers of 0 or more (a bool is refused), `vpp_allowed` a bool or None, `prohibitions` a
+  `frozenset[Prohibition]`. `sentences()` gives one sentence per stated rule in a fixed order (build
+  total, Active Points cap, Multipower cap, VPPs, then prohibited powers, Advantages, Limitations,
+  each sorted). `to_wire()` / `from_wire()` are exact: a missing or extra key, a bool as a number,
+  an unknown kind and a prohibition named twice are refused by name.
+- `bible.ProhibitedKind` (`POWER`, `ADVANTAGE`, `LIMITATION`) and `Prohibition(kind, xmlid)`: a Hero
+  Designer XMLID, upper-cased, a blank one or a display name (holding a space) refused. The bible
+  states what the campaign rules out; kirby-cost's `CampaignRules.remove` is what holds a build to
+  it (not wired here; a later plan). A POWER prohibition of `VPP` is refused whatever
+  `vpp_allowed` is, naming `vpp_allowed`: that flag is the only way to state it.
+- `conflicts`: `normalize_name`, `match_names(draft, existing) -> NameMatch | None`,
+  `NameMatch(confidence, action)`, `ConflictKind` (`FUZZY_NAME`, `VECTOR_SIMILAR`),
+  `SuggestedAction` (`REVIEW`, `MERGE`), `rank(candidates)` (best first, stable, one per kind and
+  entity, at most `MAX_CANDIDATES` = 5; reads a caller's candidate by a `Candidate` protocol),
+  `SIMILAR_TEXT` = 0.85 and `MIN_PROSE` = 20 (both compared with `>=`). kirby-api's thresholds
+  move exactly: equal after normalizing is 0.99 and MERGE; a token Jaccard of at least 0.5, or one
+  token set inside the other, is REVIEW at `max(jaccard, 0.6)` for a subset and the Jaccard
+  otherwise; anything else is no match; a blank name matches nothing.
+- `documents.Strictness` (`STRICT`, `MODERATE`, `LOOSE`): how closely a real person's or event's
+  record is followed.
+
+### Changed (breaking)
+- `BibleField.SOURCE_DOCUMENTS` is removed (plan 2b-3, D4): nothing wrote it.
+- `BibleWritten.format_version` is 2. `changes[HOUSE_RULES]` must be a `HouseRules` (never None;
+  cleared house rules are a `HouseRules` with every rule unstated) and travels as
+  `HouseRules.to_wire()`. Format 1 has no reader (Day 0): `from_wire("bible_written", 1, ...)`
+  raises naming the kind and version, and a stored version-1 entry is the service migration's to
+  rewrite or refuse.
+
 ## 0.6.0
 
 Plan 2b-2 of the kirby-api lift: the gates and vocabularies the campaign documents need. Builds on

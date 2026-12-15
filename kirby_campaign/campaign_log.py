@@ -26,13 +26,14 @@ from __future__ import annotations
 import math
 import types
 import typing
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields
 from enum import Enum
 from types import MappingProxyType
 from typing import Any, ClassVar
 
 from kirby_campaign._checks import require_text
+from kirby_campaign.bible import HouseRules
 from kirby_campaign.campaign_roles import CampaignRole
 from kirby_campaign.versions import InheritanceMode, PinRefused, check_pin
 
@@ -395,7 +396,8 @@ class CampaignRestored(CampaignEvent):
 
 
 class BibleField(Enum):
-    """The campaign bible's writable fields: the keys of a ``BibleWritten``."""
+    """The campaign bible's writable fields: the keys of a ``BibleWritten``. ``source_documents``
+    was dropped in 0.7.0 (plan 2b-3, D4): nothing wrote it."""
 
     TONE = "tone"
     ERA = "era"
@@ -405,7 +407,6 @@ class BibleField(Enum):
     FORBIDDEN_TOPICS = "forbidden_topics"
     TONAL_TOUCHSTONES = "tonal_touchstones"
     SOURCE_CODEX_BOOK_IDS = "source_codex_book_ids"
-    SOURCE_DOCUMENTS = "source_documents"
 
 
 def _json_safe(value: Any) -> bool:
@@ -428,18 +429,36 @@ class BibleWritten(CampaignEvent):
     (None clears a nullable field). The text travels in the log entry, so a write an AI GM's
     policy holds for a person can be applied from the entry when approved; the payload is JSON
     by the log's settled exception, as ``CampaignRenamed`` carries its name. Ids are text.
-    AT_ONCE; act ``WRITE_BIBLE``."""
+    AT_ONCE; act ``WRITE_BIBLE``.
+
+    ``HOUSE_RULES`` holds a ``HouseRules`` (never None: cleared house rules are a ``HouseRules``
+    with every rule unstated, the same state as the service's NULL columns and no prohibition
+    rows) and travels as ``HouseRules.to_wire()``.
+
+    Format version 2 (0.7.0, plan 2b-3): version 1 carried house rules as free JSON and had
+    ``source_documents``. No reader is kept for it (Day 0, nothing is live); unlike
+    ``XpAwardedV1`` it would need the dropped field kept in a second vocabulary. A stored
+    version-1 entry is the service migration's to rewrite or refuse."""
 
     kind: ClassVar[str] = "bible_written"
-    format_version: ClassVar[int] = 1
+    format_version: ClassVar[int] = 2
     changes: Mapping[BibleField, Any]
+    #: Fields whose value is read off the wire by its own reader, not taken as plain JSON.
+    wire_readers: ClassVar[Mapping[BibleField, Callable[[Any], Any]]] = MappingProxyType(
+        {BibleField.HOUSE_RULES: HouseRules.from_wire})
 
     def __post_init__(self) -> None:
         if not isinstance(self.changes, Mapping) or not self.changes:
             raise ValueError("BibleWritten: changes must be a non-empty mapping of BibleField")
         if not all(isinstance(k, BibleField) for k in self.changes):
             raise ValueError("BibleWritten: every key of changes must be a BibleField")
-        bad = [k.value for k, v in self.changes.items() if not _json_safe(v)]
+        rules = self.changes.get(BibleField.HOUSE_RULES, ...)
+        if rules is not ... and not isinstance(rules, HouseRules):
+            raise ValueError(
+                f"BibleWritten: house_rules must be a HouseRules (every rule None clears them), "
+                f"not {rules!r}")
+        bad = [k.value for k, v in self.changes.items()
+               if k is not BibleField.HOUSE_RULES and not _json_safe(v)]
         if bad:
             raise ValueError(f"BibleWritten: changes {bad} are not JSON values")
         object.__setattr__(self, "changes", MappingProxyType(dict(self.changes)))
@@ -522,7 +541,8 @@ def to_wire(event: CampaignEvent) -> dict[str, Any]:
         if isinstance(v, frozenset):
             out[f.name] = sorted(m.value for m in v)
         elif isinstance(v, Mapping):
-            out[f.name] = {k.value: x for k, x in v.items()}
+            out[f.name] = {k.value: x.to_wire() if isinstance(x, HouseRules) else x
+                           for k, x in v.items()}
         else:
             out[f.name] = v.value if isinstance(v, Enum) else v
     return out
@@ -557,7 +577,9 @@ def from_wire(kind: str, format_version: int, payload: dict[str, Any]) -> Campai
             unknown = [k for k in raw if k not in {m.value for m in key_enum}]
             if unknown:
                 raise ValueError(f"{kind} v{format_version}: {n} names unknown fields {unknown}")
-            values[n] = {key_enum(k): x for k, x in raw.items()}
+            readers = getattr(cls, "wire_readers", {})
+            values[n] = {key_enum(k): readers[key_enum(k)](x) if key_enum(k) in readers else x
+                         for k, x in raw.items()}
             continue
         enum = _enum_of(hint)
         values[n] = enum(raw) if enum is not None and raw is not None else raw

@@ -12,6 +12,7 @@ from kirby_campaign.documents import (
     JournalKind,
     NotCreatable,
     SceneKind,
+    Strictness,
     may_create,
     may_read_relationship,
 )
@@ -27,6 +28,14 @@ def values(enum):
 def test_journal_kinds():
     assert values(JournalKind) == [
         "concept", "event_narrative", "player_note", "bible_chapter", "lore", "handout"]
+
+
+def test_strictness_is_how_closely_a_real_record_is_followed():
+    """The three values the parked kirby-api named for ``historical_grounding.strictness``
+    (conflicts.py there); the service's CHECK on the stored field is generated from this."""
+    assert values(Strictness) == ["strict", "moderate", "loose"]
+    with pytest.raises(ValueError, match="is not a valid Strictness"):
+        Strictness("STRICT")
 
 
 def test_organization_is_not_a_journal_kind():

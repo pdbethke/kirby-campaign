@@ -8,6 +8,7 @@ import json
 import pytest
 
 from kirby_campaign import campaign_log as cl
+from kirby_campaign.bible import HouseRules, ProhibitedKind, Prohibition
 from kirby_campaign.campaign_log import (
     AiGmActApproved,
     AiGmActRefused,
@@ -53,6 +54,9 @@ from kirby_campaign.campaign_log import (
 from kirby_campaign.campaign_roles import CampaignRole
 from kirby_campaign.versions import InheritanceMode
 
+RULES = HouseRules(400, 60, None, False,
+                   frozenset({Prohibition(ProhibitedKind.POWER, "TELEPATHY")}))
+
 SAMPLES = [
     VersionSubmitted("inst-1", 2, 35),
     VersionApproved("inst-1", 2, 4),
@@ -77,7 +81,7 @@ SAMPLES = [
     CampaignRenamed("The Long Night"),
     CampaignArchived(),
     CampaignRestored(),
-    BibleWritten({BibleField.TONE: "grim", BibleField.HOUSE_RULES: {"max_ap": 50},
+    BibleWritten({BibleField.TONE: "grim", BibleField.HOUSE_RULES: RULES,
                   BibleField.TONAL_TOUCHSTONES: ["a", "b"], BibleField.ERA: None}),
     MemberAdded("sub-9", CampaignRole.PLAYER),
     MemberRemoved("sub-9"),
@@ -574,13 +578,49 @@ def test_bible_written_carries_its_changes_on_the_wire():
     event = BibleWritten({BibleField.TONE: "grim", BibleField.TONAL_TOUCHSTONES: ["a"]})
     wire = to_wire(event)
     assert wire == {"changes": {"tone": "grim", "tonal_touchstones": ["a"]}}
-    assert from_wire("bible_written", 1, json.loads(json.dumps(wire))) == event
+    assert from_wire("bible_written", 2, json.loads(json.dumps(wire))) == event
+
+
+def test_bible_written_is_format_2():
+    assert BibleWritten.format_version == 2
+
+
+def test_bible_written_format_1_is_not_read():
+    """Day 0: no reader is kept for format 1, whose vocabulary had source_documents and an untyped
+    house_rules. A stored version-1 entry is the service migration's to rewrite or refuse."""
+    with pytest.raises(ValueError, match="bible_written.*format_version 1"):
+        from_wire("bible_written", 1, {"changes": {"tone": "grim"}})
+
+
+def test_house_rules_travel_as_house_rules_to_wire():
+    event = BibleWritten({BibleField.HOUSE_RULES: RULES})
+    wire = to_wire(event)
+    assert wire == {"changes": {"house_rules": RULES.to_wire()}}
+    back = from_wire("bible_written", 2, json.loads(json.dumps(wire)))
+    assert back == event
+    assert isinstance(back.changes[BibleField.HOUSE_RULES], HouseRules)  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("bad", [None, {"max_ap": 50}, RULES.to_wire()], ids=repr)
+def test_house_rules_are_a_house_rules_value(bad):
+    """Cleared house rules are a HouseRules with every rule unstated, never None: one way to say
+    it, and the same state as NULL columns with no prohibition rows."""
+    with pytest.raises(ValueError, match="HouseRules"):
+        BibleWritten({BibleField.HOUSE_RULES: bad})
+
+
+def test_house_rules_on_the_wire_are_read_strictly():
+    wire = RULES.to_wire()
+    wire["build_total"] = True
+    with pytest.raises(ValueError, match="build_total"):
+        from_wire("bible_written", 2, {"changes": {"house_rules": wire}})
 
 
 def test_bible_fields_are_the_bibles_writable_fields():
+    """D4: source_documents is gone."""
     assert {f.value for f in BibleField} == {
         "tone", "era", "setting_summary", "house_rules", "style_examples", "forbidden_topics",
-        "tonal_touchstones", "source_codex_book_ids", "source_documents"}
+        "tonal_touchstones", "source_codex_book_ids"}
 
 
 def test_bible_written_refuses_nothing_and_a_bare_string_key():
@@ -599,19 +639,21 @@ def test_bible_written_refuses_nothing_and_a_bare_string_key():
 def test_bible_written_refuses_a_non_finite_number(bad):
     # JSON has no NaN or infinity; one reaching JSONB is a database error
     with pytest.raises(ValueError, match="JSON"):
-        BibleWritten({BibleField.HOUSE_RULES: bad})
+        BibleWritten({BibleField.STYLE_EXAMPLES: bad})
 
 
 def test_bible_written_keeps_a_finite_float():
-    assert BibleWritten({BibleField.HOUSE_RULES: {"ratio": 0.5}}).changes[
-        BibleField.HOUSE_RULES] == {"ratio": 0.5}
+    assert BibleWritten({BibleField.STYLE_EXAMPLES: {"ratio": 0.5}}).changes[
+        BibleField.STYLE_EXAMPLES] == {"ratio": 0.5}
 
 
 def test_bible_written_wire_refuses_an_unknown_field():
     with pytest.raises(ValueError, match="mood"):
-        from_wire("bible_written", 1, {"changes": {"mood": "x"}})
+        from_wire("bible_written", 2, {"changes": {"mood": "x"}})
+    with pytest.raises(ValueError, match="source_documents"):
+        from_wire("bible_written", 2, {"changes": {"source_documents": []}})
     with pytest.raises(ValueError, match="changes"):
-        from_wire("bible_written", 1, {"changes": ["tone"]})
+        from_wire("bible_written", 2, {"changes": ["tone"]})
 
 
 @pytest.mark.parametrize("bad", ["award_xp", {"award_xp": 1}, None])
