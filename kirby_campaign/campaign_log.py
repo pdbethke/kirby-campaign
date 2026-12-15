@@ -23,13 +23,17 @@ effect immediately, from the campaign's setting. Records of what happened
 """
 from __future__ import annotations
 
+import math
 import types
 import typing
+from collections.abc import Mapping
 from dataclasses import dataclass, fields
 from enum import Enum
+from types import MappingProxyType
 from typing import Any, ClassVar
 
 from kirby_campaign._checks import require_text
+from kirby_campaign.campaign_roles import CampaignRole
 from kirby_campaign.versions import InheritanceMode, PinRefused, check_pin
 
 
@@ -60,6 +64,11 @@ class GmAct(Enum):
     SWITCH_MODE = "switch_mode"
     APPLY_NOW = "apply_now"
     ADD_INSTANCE = "add_instance"
+    RENAME_CAMPAIGN = "rename_campaign"
+    ARCHIVE_CAMPAIGN = "archive_campaign"
+    WRITE_BIBLE = "write_bible"
+    ADD_MEMBER = "add_member"
+    REMOVE_MEMBER = "remove_member"
 
 
 class AuthorKind(Enum):
@@ -356,6 +365,144 @@ class ChangeWithdrawn(CampaignEvent):
         require_text("ChangeWithdrawn", reason=self.reason)
 
 
+@dataclass(frozen=True)
+class CampaignRenamed(CampaignEvent):
+    """The campaign's name became ``name``. AT_ONCE; act ``RENAME_CAMPAIGN``."""
+
+    kind: ClassVar[str] = "campaign_renamed"
+    format_version: ClassVar[int] = 1
+    name: str
+
+    def __post_init__(self) -> None:
+        require_text("CampaignRenamed", name=self.name)
+
+
+@dataclass(frozen=True)
+class CampaignArchived(CampaignEvent):
+    """The campaign was archived. AT_ONCE; act ``ARCHIVE_CAMPAIGN``."""
+
+    kind: ClassVar[str] = "campaign_archived"
+    format_version: ClassVar[int] = 1
+
+
+@dataclass(frozen=True)
+class CampaignRestored(CampaignEvent):
+    """An archived campaign was restored (made active again). AT_ONCE and no GM act: restoring is
+    a person's (``may_restore_campaign``), so an AI GM never does it and no policy can gate it."""
+
+    kind: ClassVar[str] = "campaign_restored"
+    format_version: ClassVar[int] = 1
+
+
+class BibleField(Enum):
+    """The campaign bible's writable fields: the keys of a ``BibleWritten``."""
+
+    TONE = "tone"
+    ERA = "era"
+    SETTING_SUMMARY = "setting_summary"
+    HOUSE_RULES = "house_rules"
+    STYLE_EXAMPLES = "style_examples"
+    FORBIDDEN_TOPICS = "forbidden_topics"
+    TONAL_TOUCHSTONES = "tonal_touchstones"
+    SOURCE_CODEX_BOOK_IDS = "source_codex_book_ids"
+    SOURCE_DOCUMENTS = "source_documents"
+
+
+def _json_safe(value: Any) -> bool:
+    """A JSON value: None, a str, an int, a bool, a FINITE float, or a list or str-keyed object of
+    them. NaN and infinity are refused: JSON has no such number and JSONB rejects them."""
+    if isinstance(value, float):
+        return math.isfinite(value)
+    if value is None or isinstance(value, str | int | bool):
+        return True
+    if isinstance(value, list):
+        return all(_json_safe(v) for v in value)
+    if isinstance(value, dict):
+        return all(isinstance(k, str) and _json_safe(v) for k, v in value.items())
+    return False
+
+
+@dataclass(frozen=True)
+class BibleWritten(CampaignEvent):
+    """The campaign's bible was written: ``changes`` names each field written and its new value
+    (None clears a nullable field). The text travels in the log entry, so a write an AI GM's
+    policy holds for a person can be applied from the entry when approved; the payload is JSON
+    by the log's settled exception, as ``CampaignRenamed`` carries its name. Ids are text.
+    AT_ONCE; act ``WRITE_BIBLE``."""
+
+    kind: ClassVar[str] = "bible_written"
+    format_version: ClassVar[int] = 1
+    changes: Mapping[BibleField, Any]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.changes, Mapping) or not self.changes:
+            raise ValueError("BibleWritten: changes must be a non-empty mapping of BibleField")
+        if not all(isinstance(k, BibleField) for k in self.changes):
+            raise ValueError("BibleWritten: every key of changes must be a BibleField")
+        bad = [k.value for k, v in self.changes.items() if not _json_safe(v)]
+        if bad:
+            raise ValueError(f"BibleWritten: changes {bad} are not JSON values")
+        object.__setattr__(self, "changes", MappingProxyType(dict(self.changes)))
+
+
+@dataclass(frozen=True)
+class MemberAdded(CampaignEvent):
+    """``holder_sub`` was added to the campaign as ``role``. AT_ONCE; act ``ADD_MEMBER``, so an
+    AI GM's add waits for a person as a PENDING member (``MemberStatus.PENDING``)."""
+
+    kind: ClassVar[str] = "member_added"
+    format_version: ClassVar[int] = 1
+    holder_sub: str
+    role: CampaignRole
+
+    def __post_init__(self) -> None:
+        require_text("MemberAdded", holder_sub=self.holder_sub)
+        if not isinstance(self.role, CampaignRole):
+            raise ValueError(f"MemberAdded: role {self.role!r} is not a CampaignRole")  # noqa: TRY004
+
+
+@dataclass(frozen=True)
+class MemberRemoved(CampaignEvent):
+    """``holder_sub`` was removed from the campaign. AT_ONCE; act ``REMOVE_MEMBER``."""
+
+    kind: ClassVar[str] = "member_removed"
+    format_version: ClassVar[int] = 1
+    holder_sub: str
+
+    def __post_init__(self) -> None:
+        require_text("MemberRemoved", holder_sub=self.holder_sub)
+
+
+@dataclass(frozen=True)
+class AppliesAtSet(CampaignEvent):
+    """The campaign's ``AppliesAt`` setting became ``applies_at``. A setting is a person's
+    (``may_change_settings``): AT_ONCE and no GM act, so no AI GM approval policy can gate it."""
+
+    kind: ClassVar[str] = "applies_at_set"
+    format_version: ClassVar[int] = 1
+    applies_at: AppliesAt
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.applies_at, AppliesAt):
+            raise ValueError(  # noqa: TRY004
+                f"AppliesAtSet: applies_at {self.applies_at!r} is not an AppliesAt")
+
+
+@dataclass(frozen=True)
+class AiGmApprovalsSet(CampaignEvent):
+    """The set of GM acts an AI GM needs a person's approval for became ``acts`` (empty: none).
+    A setting, so a person's (``may_change_settings``): AT_ONCE and no GM act."""
+
+    kind: ClassVar[str] = "ai_gm_approvals_set"
+    format_version: ClassVar[int] = 1
+    acts: frozenset[GmAct]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.acts, frozenset) or not all(isinstance(a, GmAct) for a in self.acts):
+            raise ValueError(
+                f"AiGmApprovalsSet: acts {self.acts!r} is not a frozenset of GmAct")
+
+
 # ---- wire format -----------------------------------------------------------
 
 def _enum_of(hint: Any) -> type[Enum] | None:
@@ -372,7 +519,12 @@ def to_wire(event: CampaignEvent) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for f in fields(event):  # type: ignore[arg-type]
         v = getattr(event, f.name)
-        out[f.name] = v.value if isinstance(v, Enum) else v
+        if isinstance(v, frozenset):
+            out[f.name] = sorted(m.value for m in v)
+        elif isinstance(v, Mapping):
+            out[f.name] = {k.value: x for k, x in v.items()}
+        else:
+            out[f.name] = v.value if isinstance(v, Enum) else v
     return out
 
 
@@ -391,7 +543,23 @@ def from_wire(kind: str, format_version: int, payload: dict[str, Any]) -> Campai
     values: dict[str, Any] = {}
     for n in names:
         raw = payload[n]
-        enum = _enum_of(hints[n])
+        hint = hints[n]
+        if typing.get_origin(hint) is frozenset:
+            (member,) = typing.get_args(hint)
+            if not isinstance(raw, list):
+                raise ValueError(f"{kind} v{format_version}: {n} must be a list, got {raw!r}")
+            values[n] = frozenset(member(r) for r in raw)
+            continue
+        if typing.get_origin(hint) is Mapping:
+            key_enum = typing.get_args(hint)[0]
+            if not isinstance(raw, dict):
+                raise ValueError(f"{kind} v{format_version}: {n} must be an object, got {raw!r}")
+            unknown = [k for k in raw if k not in {m.value for m in key_enum}]
+            if unknown:
+                raise ValueError(f"{kind} v{format_version}: {n} names unknown fields {unknown}")
+            values[n] = {key_enum(k): x for k, x in raw.items()}
+            continue
+        enum = _enum_of(hint)
         values[n] = enum(raw) if enum is not None and raw is not None else raw
     return cls(**values)
 
@@ -416,6 +584,14 @@ _FOLLOWS_SETTING: dict[type[CampaignEvent], bool] = {
     AiGmActRefused: False,
     InstanceAdded: False,
     ChangeWithdrawn: False,
+    CampaignRenamed: False,
+    CampaignArchived: False,
+    CampaignRestored: False,
+    BibleWritten: False,
+    MemberAdded: False,
+    MemberRemoved: False,
+    AppliesAtSet: False,
+    AiGmApprovalsSet: False,
 }
 
 #: Per kind: the GM acts its event records (empty: not a GM act). Explicit for every class: a
@@ -435,6 +611,14 @@ _ACTS: dict[type[CampaignEvent], frozenset[GmAct]] = {
     AiGmActRefused: frozenset(),
     InstanceAdded: frozenset({GmAct.ADD_INSTANCE}),
     ChangeWithdrawn: frozenset(),
+    CampaignRenamed: frozenset({GmAct.RENAME_CAMPAIGN}),
+    CampaignArchived: frozenset({GmAct.ARCHIVE_CAMPAIGN}),
+    CampaignRestored: frozenset(),
+    BibleWritten: frozenset({GmAct.WRITE_BIBLE}),
+    MemberAdded: frozenset({GmAct.ADD_MEMBER}),
+    MemberRemoved: frozenset({GmAct.REMOVE_MEMBER}),
+    AppliesAtSet: frozenset(),
+    AiGmApprovalsSet: frozenset(),
 }
 
 #: A regression's XP choice is a GM act of its own: refunding the spent XP is REFUND_XP (spec
@@ -623,3 +807,44 @@ def may_withdraw(*, entry_author: Author, withdrawer: Author, entry_pending: boo
         raise NotWithdrawable(f"{withdrawer.kind.value} cannot withdraw an entry")
     if withdrawer.id != entry_author.id:
         raise NotWithdrawable("only the person who wrote the entry can withdraw it")
+
+
+# ---- settings are a person's -------------------------------------------------
+
+class SettingsArePersons(ValueError):
+    """A campaign setting changed by someone who is not a person; ``reason`` says who."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(reason)
+
+
+def may_change_settings(author: AuthorKind) -> None:
+    """Whether this kind of author may change a campaign setting (``AppliesAt``, the AI GM's
+    approval policy). Only a PERSON: an AI GM must never loosen the policy that gates it (R9),
+    and a system record is not a decision. Passes silently; otherwise raises
+    ``SettingsArePersons`` naming the kind."""
+    if not isinstance(author, AuthorKind):
+        raise ValueError(f"may_change_settings: author {author!r} is not an AuthorKind")  # noqa: TRY004
+    if author is not AuthorKind.PERSON:
+        raise SettingsArePersons(f"{author.value} cannot change a campaign setting: only a person can")
+
+
+class RestoreIsPersons(ValueError):
+    """An archived campaign restored by someone who is not a person; ``reason`` says who."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+        super().__init__(reason)
+
+
+def may_restore_campaign(author: AuthorKind) -> None:
+    """Whether this kind of author may restore an archived campaign. Only a PERSON: archiving is
+    a gated act an AI GM's policy can hold for a person, so an AI GM undoing it ungated would undo
+    what a person had to approve; a system record is not a decision. Passes silently; otherwise
+    raises ``RestoreIsPersons`` naming the kind."""
+    if not isinstance(author, AuthorKind):
+        raise ValueError(f"may_restore_campaign: author {author!r} is not an AuthorKind")  # noqa: TRY004
+    if author is not AuthorKind.PERSON:
+        raise RestoreIsPersons(
+            f"{author.value} cannot restore an archived campaign: only a person can")

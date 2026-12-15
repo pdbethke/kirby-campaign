@@ -16,11 +16,22 @@ class CampaignRole(Enum):
 
 class MemberStatus(Enum):
     """Where a person or AI GM stands in a campaign's member list. Removal is soft: the row stays,
-    so a re-add reactivates it. (Who a holder IS, a person or an AI GM, is kirby-command's
+    so a re-add reactivates it. PENDING is an AI GM's gated add waiting for a
+    person: it holds NO access, so it is never treated as ACTIVE (only ACTIVE is a member whose
+    role counts; ``may_fight_in``'s ``membership_active`` and ``may_submit``'s ``member_role`` are
+    stated from ACTIVE alone). (Who a holder IS, a person or an AI GM, is kirby-command's
     ``ActorKind``, which the service's ``holder_kind`` column already stores.)"""
 
     ACTIVE = "active"
+    PENDING = "pending"
     REMOVED = "removed"
+
+
+class Genre(Enum):
+    """The rules family a campaign plays (an Enum, not a string: any other value is refused).
+    Only the one the platform runs today; a new genre is a new member, added with its rules."""
+
+    CHAMPIONS = "champions"
 
 
 class FightPurpose(Enum):

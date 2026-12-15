@@ -11,16 +11,27 @@ from kirby_campaign import campaign_log as cl
 from kirby_campaign.campaign_log import (
     AiGmActApproved,
     AiGmActRefused,
+    AiGmApprovalsSet,
     AppliesAt,
+    AppliesAtSet,
     Author,
     AuthorKind,
+    BibleField,
+    BibleWritten,
+    CampaignArchived,
+    CampaignRenamed,
+    CampaignRestored,
     ChangeAppliedNow,
     ChangeWithdrawn,
     GmAct,
     InstanceAdded,
+    MemberAdded,
+    MemberRemoved,
     ModeSwitched,
     NotWithdrawable,
     Rebased,
+    RestoreIsPersons,
+    SettingsArePersons,
     Timing,
     VersionApproved,
     VersionRegressed,
@@ -32,11 +43,14 @@ from kirby_campaign.campaign_log import (
     XpRefunded,
     acts_of,
     from_wire,
+    may_change_settings,
+    may_restore_campaign,
     may_withdraw,
     needs_person,
     to_wire,
     when_it_applies,
 )
+from kirby_campaign.campaign_roles import CampaignRole
 from kirby_campaign.versions import InheritanceMode
 
 SAMPLES = [
@@ -60,6 +74,16 @@ SAMPLES = [
     InstanceAdded("inst-2", "codex-9", None, 12),
     InstanceAdded("inst-3", "codex-9", 2, 0),
     ChangeWithdrawn(7, "changed my mind"),
+    CampaignRenamed("The Long Night"),
+    CampaignArchived(),
+    CampaignRestored(),
+    BibleWritten({BibleField.TONE: "grim", BibleField.HOUSE_RULES: {"max_ap": 50},
+                  BibleField.TONAL_TOUCHSTONES: ["a", "b"], BibleField.ERA: None}),
+    MemberAdded("sub-9", CampaignRole.PLAYER),
+    MemberRemoved("sub-9"),
+    AppliesAtSet(AppliesAt.IMMEDIATELY),
+    AiGmApprovalsSet(frozenset({GmAct.AWARD_XP, GmAct.ADD_MEMBER})),
+    AiGmApprovalsSet(frozenset()),
 ]
 
 TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
@@ -76,6 +100,14 @@ TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
     "ai_gm_act_refused": (Timing.AT_ONCE, Timing.AT_ONCE),
     "instance_added": (Timing.AT_ONCE, Timing.AT_ONCE),
     "change_withdrawn": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "campaign_renamed": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "campaign_archived": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "campaign_restored": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "bible_written": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "member_added": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "member_removed": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "applies_at_set": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "ai_gm_approvals_set": (Timing.AT_ONCE, Timing.AT_ONCE),
 }
 
 
@@ -453,3 +485,136 @@ def test_may_withdraw_requires_real_arguments():
         may_withdraw(entry_author="peter", withdrawer=PERSON, entry_pending=True)  # type: ignore[arg-type]
     with pytest.raises(ValueError):
         may_withdraw(entry_author=PERSON, withdrawer=PERSON, entry_pending="yes")  # type: ignore[arg-type]
+
+
+# ---- 2b-2: rename, archive, bible, membership, settings --------------------
+
+def test_new_gm_acts_exist():
+    for name in ("RENAME_CAMPAIGN", "ARCHIVE_CAMPAIGN", "WRITE_BIBLE", "ADD_MEMBER",
+                 "REMOVE_MEMBER"):
+        assert GmAct[name].value == name.lower()
+
+
+def test_new_events_record_their_acts_and_settings_record_none():
+    assert acts_of(CampaignRenamed("n")) == {GmAct.RENAME_CAMPAIGN}
+    assert acts_of(CampaignArchived()) == {GmAct.ARCHIVE_CAMPAIGN}
+    assert acts_of(CampaignRestored()) == frozenset()  # a person's, never a gated GM act
+    assert acts_of(BibleWritten({BibleField.TONE: "x"})) == {GmAct.WRITE_BIBLE}
+    assert acts_of(MemberAdded("s", CampaignRole.GM)) == {GmAct.ADD_MEMBER}
+    assert acts_of(MemberRemoved("s")) == {GmAct.REMOVE_MEMBER}
+    assert acts_of(AppliesAtSet(AppliesAt.NEXT_SESSION)) == frozenset()
+    assert acts_of(AiGmApprovalsSet(frozenset({GmAct.AWARD_XP}))) == frozenset()
+
+
+def test_gated_acts_need_a_person_when_an_ai_gm_does_them():
+    ai = Author("ai-1", AuthorKind.AI_GM)
+    for act in (GmAct.RENAME_CAMPAIGN, GmAct.ARCHIVE_CAMPAIGN, GmAct.WRITE_BIBLE,
+                GmAct.ADD_MEMBER, GmAct.REMOVE_MEMBER):
+        assert needs_person(ai, frozenset({act}), frozenset({act})) is True
+
+
+def test_wire_of_new_events_uses_values():
+    assert to_wire(MemberAdded("s", CampaignRole.SPECTATOR)) == {
+        "holder_sub": "s", "role": "spectator"}
+    assert to_wire(AppliesAtSet(AppliesAt.IMMEDIATELY)) == {"applies_at": "immediately"}
+    assert to_wire(AiGmApprovalsSet(frozenset({GmAct.WRITE_BIBLE, GmAct.AWARD_XP}))) == {
+        "acts": ["award_xp", "write_bible"]}
+
+
+def test_ai_gm_approvals_wire_refuses_an_unknown_act():
+    with pytest.raises(ValueError, match="no_such_act"):
+        from_wire("ai_gm_approvals_set", 1, {"acts": ["no_such_act"]})
+
+
+@pytest.mark.parametrize("bad", ["", "  "])
+def test_new_events_refuse_blank_text(bad):
+    with pytest.raises(ValueError, match="name"):
+        CampaignRenamed(bad)
+    with pytest.raises(ValueError, match="holder_sub"):
+        MemberAdded(bad, CampaignRole.GM)
+    with pytest.raises(ValueError, match="holder_sub"):
+        MemberRemoved(bad)
+
+
+def test_new_events_refuse_the_wrong_type():
+    with pytest.raises(ValueError, match="role"):
+        MemberAdded("s", "player")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="applies_at"):
+        AppliesAtSet("immediately")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="acts"):
+        AiGmApprovalsSet({GmAct.AWARD_XP})  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="acts"):
+        AiGmApprovalsSet(frozenset({"award_xp"}))  # type: ignore[arg-type]
+
+
+def test_settings_are_a_persons():
+    may_change_settings(AuthorKind.PERSON)
+    for kind in (AuthorKind.AI_GM, AuthorKind.SYSTEM):
+        with pytest.raises(SettingsArePersons, match=kind.value):
+            may_change_settings(kind)
+    with pytest.raises(ValueError, match="AuthorKind"):
+        may_change_settings("person")  # type: ignore[arg-type]
+
+
+def test_restoring_a_campaign_is_a_persons():
+    may_restore_campaign(AuthorKind.PERSON)
+    for kind in (AuthorKind.AI_GM, AuthorKind.SYSTEM):
+        with pytest.raises(RestoreIsPersons, match=kind.value):
+            may_restore_campaign(kind)
+    with pytest.raises(ValueError, match="AuthorKind"):
+        may_restore_campaign("person")  # type: ignore[arg-type]
+
+
+def test_campaign_restored_is_on_the_wire_with_no_fields():
+    assert to_wire(CampaignRestored()) == {}
+    assert from_wire("campaign_restored", 1, {}) == CampaignRestored()
+
+
+def test_bible_written_carries_its_changes_on_the_wire():
+    event = BibleWritten({BibleField.TONE: "grim", BibleField.TONAL_TOUCHSTONES: ["a"]})
+    wire = to_wire(event)
+    assert wire == {"changes": {"tone": "grim", "tonal_touchstones": ["a"]}}
+    assert from_wire("bible_written", 1, json.loads(json.dumps(wire))) == event
+
+
+def test_bible_fields_are_the_bibles_writable_fields():
+    assert {f.value for f in BibleField} == {
+        "tone", "era", "setting_summary", "house_rules", "style_examples", "forbidden_topics",
+        "tonal_touchstones", "source_codex_book_ids", "source_documents"}
+
+
+def test_bible_written_refuses_nothing_and_a_bare_string_key():
+    with pytest.raises(ValueError, match="changes"):
+        BibleWritten({})
+    with pytest.raises(ValueError, match="BibleField"):
+        BibleWritten({"tone": "grim"})  # type: ignore[dict-item]
+    with pytest.raises(ValueError, match="changes"):
+        BibleWritten([("tone", "x")])  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="JSON"):
+        BibleWritten({BibleField.TONE: object()})
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"),
+                                 [1.0, float("nan")], {"max_ap": float("inf")}], ids=repr)
+def test_bible_written_refuses_a_non_finite_number(bad):
+    # JSON has no NaN or infinity; one reaching JSONB is a database error
+    with pytest.raises(ValueError, match="JSON"):
+        BibleWritten({BibleField.HOUSE_RULES: bad})
+
+
+def test_bible_written_keeps_a_finite_float():
+    assert BibleWritten({BibleField.HOUSE_RULES: {"ratio": 0.5}}).changes[
+        BibleField.HOUSE_RULES] == {"ratio": 0.5}
+
+
+def test_bible_written_wire_refuses_an_unknown_field():
+    with pytest.raises(ValueError, match="mood"):
+        from_wire("bible_written", 1, {"changes": {"mood": "x"}})
+    with pytest.raises(ValueError, match="changes"):
+        from_wire("bible_written", 1, {"changes": ["tone"]})
+
+
+@pytest.mark.parametrize("bad", ["award_xp", {"award_xp": 1}, None])
+def test_ai_gm_approvals_wire_refuses_a_payload_that_is_not_a_list(bad):
+    with pytest.raises(ValueError, match="acts"):
+        from_wire("ai_gm_approvals_set", 1, {"acts": bad})
