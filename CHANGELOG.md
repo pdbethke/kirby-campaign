@@ -27,16 +27,18 @@ conflict detection as pure rules. Builds on 0.6.0. No new dependency: kirby-cost
   move exactly: equal after normalizing is 0.99 and MERGE; a token Jaccard of at least 0.5, or one
   token set inside the other, is REVIEW at `max(jaccard, 0.6)` for a subset and the Jaccard
   otherwise; anything else is no match; a blank name matches nothing.
-- `documents.Strictness` (`STRICT`, `MODERATE`, `LOOSE`): how closely a real person's or event's
-  record is followed.
+- `documents.Strictness` (`STRICT`, `MODERATE`, `LOOSE`, `PURE_FICTION`): how closely a real
+  person's or event's record is followed; `pure_fiction` is content that is invented and follows
+  no record. The four stored values, as the parked kirby-api's `real_history_strictness` column
+  comment names them (kirby/characters/models.py and kirby/teams/models.py).
 
 ### Changed (breaking)
 - `BibleField.SOURCE_DOCUMENTS` is removed (plan 2b-3, D4): nothing wrote it.
 - `BibleWritten.format_version` is 2. `changes[HOUSE_RULES]` must be a `HouseRules` (never None;
   cleared house rules are a `HouseRules` with every rule unstated) and travels as
   `HouseRules.to_wire()`. Format 1 has no reader (Day 0): `from_wire("bible_written", 1, ...)`
-  raises naming the kind and version, and a stored version-1 entry is the service migration's to
-  rewrite or refuse.
+  raises naming the kind and version. The log is append-only, so the service migration refuses a
+  stored version-1 entry.
 
 ## 0.6.0
 

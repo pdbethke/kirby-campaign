@@ -114,14 +114,16 @@ class PageType(Enum):
 
 
 class Strictness(Enum):
-    """How closely a real person's or a real event's documented record is followed: ``strict``
-    keeps to it, ``moderate`` keeps to it where the record speaks, ``loose`` treats it as
-    inspiration. The three values the parked kirby-api named for ``historical_grounding``'s
-    strictness; the service's CHECK on the stored field is generated from this (plan 2b-3)."""
+    """How closely a real person's or a real event's documented record is followed, from
+    ``strict`` through ``moderate`` to ``loose``; ``pure_fiction``: the content is invented and
+    follows no record. The four stored values, as the parked kirby-api's ``real_history_strictness``
+    column comment names them (the same in kirby/characters/models.py and kirby/teams/models.py);
+    the service's CHECK on the stored field is generated from this (plan 2b-3)."""
 
     STRICT = "strict"
     MODERATE = "moderate"
     LOOSE = "loose"
+    PURE_FICTION = "pure_fiction"
 
 
 class NotCreatable(ValueError):

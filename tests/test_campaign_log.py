@@ -587,7 +587,8 @@ def test_bible_written_is_format_2():
 
 def test_bible_written_format_1_is_not_read():
     """Day 0: no reader is kept for format 1, whose vocabulary had source_documents and an untyped
-    house_rules. A stored version-1 entry is the service migration's to rewrite or refuse."""
+    house_rules. The log is append-only, so the service migration refuses a stored version-1
+    entry."""
     with pytest.raises(ValueError, match="bible_written.*format_version 1"):
         from_wire("bible_written", 1, {"changes": {"tone": "grim"}})
 

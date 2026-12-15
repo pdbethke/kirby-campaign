@@ -31,9 +31,10 @@ def test_journal_kinds():
 
 
 def test_strictness_is_how_closely_a_real_record_is_followed():
-    """The three values the parked kirby-api named for ``historical_grounding.strictness``
-    (conflicts.py there); the service's CHECK on the stored field is generated from this."""
-    assert values(Strictness) == ["strict", "moderate", "loose"]
+    """The four stored values: the parked kirby-api's ``real_history_strictness`` column comment,
+    the same in kirby/characters/models.py and kirby/teams/models.py. The service's CHECK on the
+    stored field is generated from this."""
+    assert values(Strictness) == ["strict", "moderate", "loose", "pure_fiction"]
     with pytest.raises(ValueError, match="is not a valid Strictness"):
         Strictness("STRICT")
 

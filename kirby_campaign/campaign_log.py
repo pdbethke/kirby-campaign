@@ -437,8 +437,9 @@ class BibleWritten(CampaignEvent):
 
     Format version 2 (0.7.0, plan 2b-3): version 1 carried house rules as free JSON and had
     ``source_documents``. No reader is kept for it (Day 0, nothing is live); unlike
-    ``XpAwardedV1`` it would need the dropped field kept in a second vocabulary. A stored
-    version-1 entry is the service migration's to rewrite or refuse."""
+    ``XpAwardedV1`` it would need the dropped field kept in a second vocabulary. The log is
+    append-only, so the service migration refuses a stored version-1 entry rather than rewriting
+    it."""
 
     kind: ClassVar[str] = "bible_written"
     format_version: ClassVar[int] = 2
