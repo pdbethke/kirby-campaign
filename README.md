@@ -3,7 +3,9 @@
 The campaign entity layer's **rules** for the Kirby HERO System platform:
 teams, rosters, and the two-tier definition/instance merge.
 
-No database, no HTTP, no tenancy. Zero dependencies.
+No database, no HTTP, no tenancy. Its only dependencies are kirby-combat and kirby-world
+(`pyproject.toml`); `tests/test_independence.py` forbids importing kirby-cost, kirby-sheet,
+kirby-terrain, kirby-ai and kirby-fms.
 
 ## Team is not side
 
@@ -210,8 +212,31 @@ the service loads the rows and stores the result.
   `PrerequisiteCycle`). It rolls no dice and records nothing: who may record a check, and writing the unlock
   rows, are the service's.
 
-The CHANGELOG has each signature. Release: Peter's call, after the plan's whole-branch review. Built locally,
-nothing pushed, merged, published or deployed.
+The CHANGELOG has each signature. 0.6.0 is merged to main and on PyPI (2026-12-15).
+
+## House rules and name conflicts (0.7.0)
+
+Plan 2b-3 of the kirby-api lift. Built on the branch `lift/2b3-rules`: not merged, pushed or published.
+
+- **`bible`.** `HouseRules(build_total, max_active_points_per_power, max_multipower_pool, vpp_allowed,
+  prohibitions)`: every field stated, None a rule the bible does not state, numbers whole and 0 or more.
+  `Prohibition(kind, xmlid)` with `ProhibitedKind` (`POWER`, `ADVANTAGE`, `LIMITATION`) and an upper-cased
+  Hero Designer XMLID. A Variable Power Pool is stated only by `vpp_allowed`: a POWER prohibition of `VPP`
+  is refused. `sentences()` gives the stated rules in a fixed order; `to_wire()` / `from_wire()` are exact.
+  The bible only states what the campaign rules out: kirby-cost's `CampaignRules.remove` and its
+  `Limit.Kind.ACTIVE_POINTS` are what hold a build to it, and nothing wires them to the bible yet (plan
+  2b-4). This package does not import kirby-cost.
+- **`conflicts`.** `normalize_name`, `match_names(draft, existing) -> NameMatch | None`, `rank(candidates)`
+  (best first, one per kind and entity, at most `MAX_CANDIDATES` = 5), `ConflictKind`, `SuggestedAction`,
+  `SIMILAR_TEXT` = 0.85 and `MIN_PROSE` = 20. kirby-api's thresholds, moved exactly: equal after normalizing
+  is 0.99 and MERGE; a token Jaccard of at least 0.5, or one token set inside the other, is REVIEW. The
+  service reads the rows and vectors; every decision is here.
+- **`documents.Strictness`** (`strict`, `moderate`, `loose`, `pure_fiction`), the stored vocabulary of
+  `real_history_strictness`.
+- **`campaign_log`.** `BibleField` loses `SOURCE_DOCUMENTS`; `BibleWritten` is format 2, its house rules a
+  `HouseRules`. Format 1 has no reader: the service's migration refuses a stored version-1 entry.
+
+The CHANGELOG has each signature.
 
 ## A note on content
 
