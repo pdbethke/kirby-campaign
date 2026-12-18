@@ -19,10 +19,10 @@ temporary alliance against something worse, a mind-controlled turncoat. So
 `assign_sides` never overwrites a side someone already carries.
 
 ```python
-from kirby_campaign import Team, TeamMember, sides_from_teams
+from kirby_campaign import Team, TeamMember, TeamType, sides_from_teams
 
 sentinels = Team(
-    id="sentinels", name="Sentinels of Dawn", team_type="hero",
+    id="sentinels", name="Sentinels of Dawn", team_type=TeamType.HERO,
     members=(TeamMember("aurora", "leader"), TeamMember("bulwark")),
     base_ids=("dawn-spire",),
 )

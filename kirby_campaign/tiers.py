@@ -119,3 +119,26 @@ def effective_team(definition: Any, instance: Any | None = None) -> dict[str, An
     return effective(
         definition, instance, overrides=TEAM_OVERRIDES, state=TEAM_STATE,
     )
+
+
+#: The Character columns that exist on both tiers. ``character_name`` is
+#: the column's name on BOTH (a mapping or an object handed over must carry
+#: it under that name). The three current vitals (stun, body, end) are not
+#: here: a fight computes opening vitals from the build it pins (plan
+#: 2b-4, R4).
+CHARACTER_OVERRIDES = (
+    "character_name", "background", "personality", "quote", "tactics",
+    "appearance", "notes",
+)
+
+#: Instance-only state for a character in a campaign.
+CHARACTER_STATE = ("current_state", "current_location", "status_notes", "is_active")
+
+
+def effective_character(definition: Any, instance: Any | None = None) -> dict[str, Any]:
+    """``effective`` with the Character column sets applied, the same shape
+    as ``effective_team``. ``instance=None`` answers the definition with
+    every state column ``None``."""
+    return effective(
+        definition, instance, overrides=CHARACTER_OVERRIDES, state=CHARACTER_STATE,
+    )

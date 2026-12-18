@@ -33,6 +33,7 @@ from kirby_campaign.campaign_log import (
     Rebased,
     RestoreIsPersons,
     SettingsArePersons,
+    TeamAdded,
     Timing,
     VersionApproved,
     VersionRegressed,
@@ -77,6 +78,7 @@ SAMPLES = [
     AiGmActRefused(7, "needs the table"),
     InstanceAdded("inst-2", "codex-9", None, 12),
     InstanceAdded("inst-3", "codex-9", 2, 0),
+    TeamAdded("team-inst-1", "team-def-4"),
     ChangeWithdrawn(7, "changed my mind"),
     CampaignRenamed("The Long Night"),
     CampaignArchived(),
@@ -103,6 +105,7 @@ TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
     "ai_gm_act_approved": (Timing.AT_ONCE, Timing.AT_ONCE),
     "ai_gm_act_refused": (Timing.AT_ONCE, Timing.AT_ONCE),
     "instance_added": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "team_added": (Timing.AT_ONCE, Timing.AT_ONCE),
     "change_withdrawn": (Timing.AT_ONCE, Timing.AT_ONCE),
     "campaign_renamed": (Timing.AT_ONCE, Timing.AT_ONCE),
     "campaign_archived": (Timing.AT_ONCE, Timing.AT_ONCE),
@@ -441,6 +444,26 @@ def test_every_registered_kind_is_covered_including_the_new_ones():
 def test_adding_an_instance_is_the_add_instance_act_and_withdrawing_is_no_act():
     assert acts_of(InstanceAdded("i", "b", None, 0)) == {GmAct.ADD_INSTANCE}
     assert acts_of(ChangeWithdrawn(1, "r")) == frozenset()
+
+
+def test_adding_a_team_is_the_add_team_act_and_applies_at_once():
+    assert acts_of(TeamAdded("t", "d")) == {GmAct.ADD_TEAM}
+    assert GmAct.ADD_TEAM.value == "add_team"
+    assert TeamAdded in cl.EVENT_TYPES
+    assert cl._FOLLOWS_SETTING[TeamAdded] is False
+
+
+def test_an_ai_gms_team_add_waits_for_a_person_when_the_policy_names_add_team():
+    acts = acts_of(TeamAdded("t", "d"))
+    ai = Author("x", AuthorKind.AI_GM)
+    assert needs_person(ai, acts, frozenset({GmAct.ADD_TEAM})) is True
+    assert needs_person(ai, acts, frozenset({GmAct.ADD_INSTANCE})) is False
+
+
+@pytest.mark.parametrize("make", [lambda: TeamAdded("", "d"), lambda: TeamAdded("t", " ")])
+def test_team_added_refuses_blank_ids(make):
+    with pytest.raises(ValueError):
+        make()
 
 
 @pytest.mark.parametrize("kind,expected", [(AuthorKind.AI_GM, True), (AuthorKind.PERSON, False),

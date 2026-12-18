@@ -59,13 +59,22 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
+from enum import Enum
 
 from kirby_combat.side import Side
 
-#: The team kinds kirby-api's ``team_def.team_type`` CHECK constraint
-#: allows, copied verbatim so the two cannot drift. "neutral" and "other"
-#: are as legal as "hero" --- an agency or a faction is a team.
-TEAM_TYPES = ("hero", "villain", "agency", "neutral", "other")
+
+class TeamType(Enum):
+    """The team kinds ``team_def.team_type`` allows (its CHECK is generated
+    from this Enum). "neutral" and "other" are as legal as "hero" --- an
+    agency or a faction is a team. A wire or stored value is read with
+    ``TeamType(value)``, which raises on an unknown one."""
+
+    HERO = "hero"
+    VILLAIN = "villain"
+    AGENCY = "agency"
+    NEUTRAL = "neutral"
+    OTHER = "other"
 
 
 @dataclass(frozen=True)
@@ -109,14 +118,15 @@ class Team:
 
     id: str
     name: str
-    team_type: str = "other"
+    team_type: TeamType
     members: tuple[TeamMember, ...] = ()
     base_ids: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if self.team_type not in TEAM_TYPES:
-            raise ValueError(
-                f"team_type {self.team_type!r} is not one of {TEAM_TYPES}"
+        if not isinstance(self.team_type, TeamType):
+            raise ValueError(  # noqa: TRY004
+                f"team_type {self.team_type!r} is not a TeamType; read a stored "
+                f"value with TeamType(value)"
             )
         if not (self.name or "").strip():
             raise ValueError("a team needs a name; `side` is reported by name")

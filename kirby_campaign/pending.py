@@ -120,6 +120,18 @@ def may_submit(*, is_gm: bool, member_role: CampaignRole | None, actor_sub: str,
     return member_role is CampaignRole.PLAYER and actor_sub == owner_sub
 
 
+def may_approve(*, is_gm: bool, actor_sub: str, submitted_by_sub: str) -> bool:
+    """Who may approve a version (plan 2b-4, R10): never the actor who submitted it, whether or
+    not they hold GM; then only a GM of the campaign. A campaign whose only GM plays the
+    character needs a second GM to approve."""
+    if not isinstance(is_gm, bool):
+        raise ValueError(f"may_approve: is_gm {is_gm!r} is not a bool")  # noqa: TRY004
+    require_text("may_approve", actor_sub=actor_sub, submitted_by_sub=submitted_by_sub)
+    if actor_sub == submitted_by_sub:
+        return False
+    return is_gm
+
+
 @dataclass(frozen=True)
 class InstancePin:
     """What a pin check reads of an instance: its own mode (None: it inherits the campaign's)

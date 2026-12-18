@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.8.0
+
+Plan 2b-4 of the kirby-api lift: the pure rules the characters and teams services call. No new
+dependency: kirby-cost is not imported (`tests/test_independence.py` stands).
+
+### Added
+- `tiers.CHARACTER_OVERRIDES` (`character_name`, `background`, `personality`, `quote`, `tactics`,
+  `appearance`, `notes`), `tiers.CHARACTER_STATE` (`current_state`, `current_location`,
+  `status_notes`, `is_active`) and `tiers.effective_character(definition, instance)`, the same
+  shape as `effective_team`: None inherits, `""` is honoured, no instance answers the definition
+  with state None. The three current vitals are not character state (plan 2b-4, R4).
+- `pending.may_approve(*, is_gm, actor_sub, submitted_by_sub)`: False for the actor who submitted
+  the version whether or not they hold GM, then GM only (R10).
+- `bible.binds(*, is_npc)`: house rules bind a player character, not a GM's NPC (Q3).
+- `team.TeamType` (`HERO`, `VILLAIN`, `AGENCY`, `NEUTRAL`, `OTHER`).
+- `campaign_log.TeamAdded(instance_id, team_def_id)` (AT_ONCE, act `ADD_TEAM`) and
+  `GmAct.ADD_TEAM`, beside `InstanceAdded`.
+
+### Changed (breaking)
+- `team.TEAM_TYPES` (the tuple) and its export are removed; `TeamType` replaces it, so the domain
+  value is an object and not a string.
+- `Team.team_type` is now a required `TeamType` with no default (it defaulted to `"other"`). A
+  bare string is refused; read a stored or wire value with `TeamType(value)`, which raises on an
+  unknown one.
 ## 0.7.0
 
 Plan 2b-3 of the kirby-api lift: the bible's house rules as typed values, and the name half of

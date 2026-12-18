@@ -34,6 +34,7 @@ from kirby_combat.side import Side
 from kirby_campaign import (
     Team,
     TeamMember,
+    TeamType,
     assign_sides,
     effective_team,
     sides_from_teams,
@@ -49,7 +50,7 @@ class Fighter:
 
 
 SENTINELS = Team(
-    id="sentinels", name="Sentinels of Dawn", team_type="hero",
+    id="sentinels", name="Sentinels of Dawn", team_type=TeamType.HERO,
     members=(
         TeamMember("aurora", "leader", 0),
         TeamMember("bulwark", "lieutenant", 1),
@@ -63,7 +64,7 @@ SENTINELS = Team(
 )
 
 IRON_CHORUS = Team(
-    id="iron-chorus", name="Iron Chorus", team_type="villain",
+    id="iron-chorus", name="Iron Chorus", team_type=TeamType.VILLAIN,
     members=(
         TeamMember("magnifex", "leader", 0),
         TeamMember("tolling", "member", 1),
@@ -94,7 +95,7 @@ def main() -> None:
     print("ROSTERS INTO SIDES — no database, no fight engine.")
     for team in teams:
         leader = team.leader.character_id if team.leader else "(none)"
-        print(f"\n  {team.name} ({team.team_type})")
+        print(f"\n  {team.name} ({team.team_type.value})")
         print(f"    roster : {', '.join(team.member_ids)}")
         print(f"    leader : {leader}")
         print(f"    bases  : {', '.join(team.base_ids) or '(none)'}")

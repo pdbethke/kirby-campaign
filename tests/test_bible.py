@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from kirby_campaign.bible import HouseRules, ProhibitedKind, Prohibition
+from kirby_campaign.bible import HouseRules, ProhibitedKind, Prohibition, binds
 
 
 def P(kind, xmlid):
@@ -204,3 +204,13 @@ def test_from_wire_refuses_a_power_prohibition_of_vpp(vpp_allowed):
 def test_only_the_power_kind_is_vpp_allowed_s(kind):
     """A modifier is never named VPP; the rule is about the power kind, and only that is refused."""
     assert HouseRules(None, None, None, True, frozenset({P(kind, "VPP")})).vpp_allowed is True
+
+
+def test_house_rules_bind_a_player_character_and_not_an_npc():
+    assert binds(is_npc=False) is True
+    assert binds(is_npc=True) is False
+
+
+def test_binds_refuses_a_non_bool():
+    with pytest.raises(ValueError, match="binds"):
+        binds(is_npc=None)

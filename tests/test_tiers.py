@@ -126,3 +126,54 @@ def test_the_team_column_sets_match_kirby_api():
         "modus_operandi", "notes",
     )
     assert TEAM_STATE == ("is_active", "status_notes")
+
+
+# ---- the character merge (plan 2b-4) ----
+
+def test_the_character_column_sets():
+    from kirby_campaign import CHARACTER_OVERRIDES, CHARACTER_STATE
+    assert CHARACTER_OVERRIDES == (
+        "character_name", "background", "personality", "quote", "tactics",
+        "appearance", "notes",
+    )
+    # the three current vitals are not character state here (plan ruling R4)
+    assert CHARACTER_STATE == ("current_state", "current_location", "status_notes", "is_active")
+
+
+def _char_def():
+    return {"character_name": "Power Lad", "background": "Born under a lamp",
+            "personality": "Earnest", "quote": "Up!", "tactics": "Fly high",
+            "appearance": "Blue", "notes": None}
+
+
+def test_an_instance_override_wins_and_an_empty_string_is_honoured():
+    from kirby_campaign import effective_character
+    inst = {"character_name": "PL", "quote": "", "is_active": True,
+            "current_state": "hurt", "current_location": "Dock 4", "status_notes": "n"}
+    got = effective_character(_char_def(), inst)
+    assert got["character_name"] == "PL"
+    assert got["quote"] == ""
+    assert got["is_active"] is True
+    assert got["current_location"] == "Dock 4"
+
+
+def test_none_inherits_the_definition():
+    from kirby_campaign import effective_character
+    inst = {"character_name": None, "background": None, "is_active": False}
+    got = effective_character(_char_def(), inst)
+    assert got["character_name"] == "Power Lad"
+    assert got["background"] == "Born under a lamp"
+    assert got["notes"] is None
+
+
+def test_a_missing_instance_answers_the_definition_with_state_none():
+    from kirby_campaign import CHARACTER_STATE, effective_character
+    got = effective_character(_char_def(), None)
+    assert got["character_name"] == "Power Lad"
+    assert all(got[k] is None for k in CHARACTER_STATE)
+
+
+def test_the_merge_carries_no_vitals():
+    from kirby_campaign import effective_character
+    got = effective_character(_char_def(), {"current_stun": 5, "current_body": 5, "current_end": 5})
+    assert not {"current_stun", "current_body", "current_end"} & set(got)

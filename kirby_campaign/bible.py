@@ -174,3 +174,11 @@ class HouseRules:
             raise ValueError("HouseRules: a prohibition is named twice")
         return cls(wire["build_total"], wire["max_active_points_per_power"],
                    wire["max_multipower_pool"], wire["vpp_allowed"], prohibitions)
+
+
+def binds(*, is_npc: bool) -> bool:
+    """Whom the house rules bind (plan 2b-4, Q3): a player character, not a GM's NPC. House
+    rules are table limits on players."""
+    if not isinstance(is_npc, bool):
+        raise ValueError(f"binds: is_npc {is_npc!r} is not a bool")  # noqa: TRY004
+    return not is_npc

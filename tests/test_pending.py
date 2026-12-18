@@ -17,6 +17,7 @@ from kirby_campaign import (
     blocking_campaign_switch,
     blocking_entry,
     check_campaign_pinnable,
+    may_approve,
     may_submit,
     what_unblocks,
 )
@@ -151,3 +152,23 @@ def test_instance_pin_refuses_bad_values():
                 lambda: InstancePin("a", None, 0)):
         with pytest.raises(ValueError):
             bad()
+
+
+@pytest.mark.parametrize("is_gm,actor,submitter,expected", [
+    (True, "gm-1", "player-1", True),
+    (False, "player-2", "player-1", False),
+    (True, "gm-1", "gm-1", False),
+    (False, "player-1", "player-1", False),
+])
+def test_may_approve_refuses_the_submitter_and_a_non_gm(is_gm, actor, submitter, expected):
+    assert may_approve(is_gm=is_gm, actor_sub=actor, submitted_by_sub=submitter) is expected
+
+
+@pytest.mark.parametrize("kw", [
+    {"is_gm": "yes", "actor_sub": "a", "submitted_by_sub": "b"},
+    {"is_gm": True, "actor_sub": "", "submitted_by_sub": "b"},
+    {"is_gm": True, "actor_sub": "a", "submitted_by_sub": " "},
+])
+def test_may_approve_refuses_what_it_cannot_read(kw):
+    with pytest.raises(ValueError, match="may_approve"):
+        may_approve(**kw)

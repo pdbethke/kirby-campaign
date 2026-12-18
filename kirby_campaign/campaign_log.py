@@ -65,6 +65,7 @@ class GmAct(Enum):
     SWITCH_MODE = "switch_mode"
     APPLY_NOW = "apply_now"
     ADD_INSTANCE = "add_instance"
+    ADD_TEAM = "add_team"
     RENAME_CAMPAIGN = "rename_campaign"
     ARCHIVE_CAMPAIGN = "archive_campaign"
     WRITE_BIBLE = "write_bible"
@@ -352,6 +353,21 @@ class InstanceAdded(CampaignEvent):
 
 
 @dataclass(frozen=True)
+class TeamAdded(CampaignEvent):
+    """A team (``team_def_id``, a codex id) was admitted to the campaign as ``instance_id``.
+    AT_ONCE like ``InstanceAdded``: admitting a team changes no rule and no build; its act is
+    ``ADD_TEAM``, so an AI GM's add can still wait for a person."""
+
+    kind: ClassVar[str] = "team_added"
+    format_version: ClassVar[int] = 1
+    instance_id: str
+    team_def_id: str
+
+    def __post_init__(self) -> None:
+        require_text("TeamAdded", instance_id=self.instance_id, team_def_id=self.team_def_id)
+
+
+@dataclass(frozen=True)
 class ChangeWithdrawn(CampaignEvent):
     """The person who submitted a pending entry took it back (``may_withdraw``). A control
     kind, like ``AiGmActRefused``: a record, AT_ONCE, and not itself a GM act."""
@@ -606,6 +622,7 @@ _FOLLOWS_SETTING: dict[type[CampaignEvent], bool] = {
     AiGmActApproved: False,
     AiGmActRefused: False,
     InstanceAdded: False,
+    TeamAdded: False,
     ChangeWithdrawn: False,
     CampaignRenamed: False,
     CampaignArchived: False,
@@ -633,6 +650,7 @@ _ACTS: dict[type[CampaignEvent], frozenset[GmAct]] = {
     AiGmActApproved: frozenset(),
     AiGmActRefused: frozenset(),
     InstanceAdded: frozenset({GmAct.ADD_INSTANCE}),
+    TeamAdded: frozenset({GmAct.ADD_TEAM}),
     ChangeWithdrawn: frozenset(),
     CampaignRenamed: frozenset({GmAct.RENAME_CAMPAIGN}),
     CampaignArchived: frozenset({GmAct.ARCHIVE_CAMPAIGN}),

@@ -13,9 +13,9 @@ import pytest
 from kirby_combat.side import Side
 
 from kirby_campaign import (
-    TEAM_TYPES,
     Team,
     TeamMember,
+    TeamType,
     assign_sides,
     side_of_team,
     sides_from_teams,
@@ -32,7 +32,7 @@ class _Fighter:
     side: Side | None = None
 
 
-def _team(name: str, *ids: str, team_type: str = "hero", **kw) -> Team:
+def _team(name: str, *ids: str, team_type: TeamType = TeamType.HERO, **kw) -> Team:
     return Team(
         id=name.lower(), name=name, team_type=team_type,
         members=tuple(TeamMember(i, sort_order=n) for n, i in enumerate(ids)),
@@ -45,31 +45,46 @@ def _team(name: str, *ids: str, team_type: str = "hero", **kw) -> Team:
 def test_a_team_has_a_name_a_type_and_a_roster():
     team = _team("Sentinels of Dawn", "aurora", "bulwark")
     assert team.name == "Sentinels of Dawn"
-    assert team.team_type == "hero"
+    assert team.team_type is TeamType.HERO
     assert team.member_ids == ("aurora", "bulwark")
 
 
-@pytest.mark.parametrize("team_type", TEAM_TYPES)
+@pytest.mark.parametrize("team_type", list(TeamType))
 def test_every_declared_team_type_is_accepted(team_type):
     """"villain" is as first-class as "hero" -- villain teams are the
     reason this entity exists. So are agency, neutral and other."""
-    assert _team("X", "a", team_type=team_type).team_type == team_type
+    assert _team("X", "a", team_type=team_type).team_type is team_type
 
 
-def test_an_undeclared_team_type_is_rejected():
-    with pytest.raises(ValueError, match="team_type"):
-        _team("X", "a", team_type="antihero")
+def test_the_team_types_are_the_five_the_storage_allows():
+    assert [t.value for t in TeamType] == ["hero", "villain", "agency", "neutral", "other"]
+
+
+def test_a_team_type_is_required():
+    with pytest.raises(TypeError, match="team_type"):
+        Team(id="t", name="T")
+
+
+def test_a_bare_string_is_not_a_team_type():
+    with pytest.raises(ValueError, match="TeamType"):
+        _team("X", "a", team_type="hero")
+
+
+def test_a_wire_value_goes_through_the_enum_and_an_unknown_one_raises():
+    assert TeamType("villain") is TeamType.VILLAIN
+    with pytest.raises(ValueError, match="antihero"):
+        TeamType("antihero")
 
 
 def test_a_team_needs_a_name():
     """`side` is reported by name, so a nameless team could not win."""
     with pytest.raises(ValueError, match="name"):
-        Team(id="t", name="   ")
+        Team(id="t", name="   ", team_type=TeamType.OTHER)
 
 
 def test_a_character_cannot_be_listed_twice():
     with pytest.raises(ValueError, match="twice"):
-        Team(id="t", name="T", members=(TeamMember("a"), TeamMember("a")))
+        Team(id="t", name="T", team_type=TeamType.OTHER, members=(TeamMember("a"), TeamMember("a")))
 
 
 def test_membership_is_queryable():
@@ -81,7 +96,7 @@ def test_membership_is_queryable():
 # ---- Roster order and leadership ----
 
 def test_the_roster_sorts_by_sort_order_then_id():
-    team = Team(id="t", name="T", members=(
+    team = Team(id="t", name="T", team_type=TeamType.OTHER, members=(
         TeamMember("zara", sort_order=1),
         TeamMember("adam", sort_order=0),
         TeamMember("bram", sort_order=0),
@@ -90,7 +105,7 @@ def test_the_roster_sorts_by_sort_order_then_id():
 
 
 def test_the_leader_is_the_member_marked_leader():
-    team = Team(id="t", name="T", members=(
+    team = Team(id="t", name="T", team_type=TeamType.OTHER, members=(
         TeamMember("grunt", "member", 0), TeamMember("chief", "leader", 1),
     ))
     assert team.leader.character_id == "chief"
@@ -104,7 +119,7 @@ def test_a_team_may_have_no_leader():
 def test_two_leaders_take_the_first_rather_than_raising():
     """A sourcebook with two leaders is a data quirk, not a reason to
     refuse to run a fight."""
-    team = Team(id="t", name="T", members=(
+    team = Team(id="t", name="T", team_type=TeamType.OTHER, members=(
         TeamMember("b", "leader", 1), TeamMember("a", "leader", 0),
     ))
     assert team.leader.character_id == "a"
@@ -114,7 +129,7 @@ def test_roles_are_carried_not_interpreted():
     """No rule reads leader/lieutenant today -- measured across
     kirby-combat and the parked driver. Pinned so the day one does, this
     test is what changes."""
-    team = Team(id="t", name="T", members=(TeamMember("a", "quartermaster"),))
+    team = Team(id="t", name="T", team_type=TeamType.OTHER, members=(TeamMember("a", "quartermaster"),))
     assert team.roster[0].role == "quartermaster"
 
 
@@ -149,7 +164,7 @@ def test_a_team_may_hold_several_bases_or_none():
 
 def test_members_map_to_their_team_name():
     heroes = _team("Sentinels", "aurora", "bulwark")
-    villains = _team("Iron Chorus", "nemesis", team_type="villain")
+    villains = _team("Iron Chorus", "nemesis", team_type=TeamType.VILLAIN)
     assert sides_from_teams([heroes, villains]) == {
         "aurora": side_of_team(heroes),
         "bulwark": side_of_team(heroes),
@@ -206,7 +221,7 @@ def test_teams_of_returns_every_team_a_character_is_on():
 def test_assign_sides_fills_the_side_in_from_the_team():
     fighters = [_Fighter("aurora"), _Fighter("nemesis")]
     teams = [_team("Sentinels", "aurora"),
-             _team("Iron Chorus", "nemesis", team_type="villain")]
+             _team("Iron Chorus", "nemesis", team_type=TeamType.VILLAIN)]
     assert [f.side for f in assign_sides(fighters, teams)] == [
         side_of_team(teams[0]), side_of_team(teams[1]),
     ]
