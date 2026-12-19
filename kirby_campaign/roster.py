@@ -26,6 +26,15 @@ class RosterStatus(Enum):
     DEAD = "dead"
 
 
+def may_submit_version(*, status: RosterStatus) -> bool:
+    """Whether a character in ``status`` takes a new version (a build change): only an ACTIVE
+    one. Ported from kirby-api's proposals (plan 2b-4 Task 10), which refused any other status
+    ("revive it first"); the status is the GM's or the owner's to change back."""
+    if not isinstance(status, RosterStatus):
+        raise ValueError(f"may_submit_version: status {status!r} is not a RosterStatus")  # noqa: TRY004
+    return status is RosterStatus.ACTIVE
+
+
 class RosterRefusal(Enum):
     """Why a character may not be added."""
 

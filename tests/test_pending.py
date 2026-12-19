@@ -18,6 +18,8 @@ from kirby_campaign import (
     blocking_entry,
     check_campaign_pinnable,
     may_approve,
+    may_read_version,
+    may_rebase_draft,
     may_submit,
     what_unblocks,
 )
@@ -172,3 +174,28 @@ def test_may_approve_refuses_the_submitter_and_a_non_gm(is_gm, actor, submitter,
 def test_may_approve_refuses_what_it_cannot_read(kw):
     with pytest.raises(ValueError, match="may_approve"):
         may_approve(**kw)
+
+
+@pytest.mark.parametrize("rule", [may_rebase_draft, may_read_version])
+@pytest.mark.parametrize("is_gm,actor,submitter,expected", [
+    (True, "gm-1", "player-1", True),
+    (True, "gm-1", "gm-1", True),
+    (False, "player-1", "player-1", True),
+    (False, "player-2", "player-1", False),
+])
+def test_the_submitter_or_a_gm_may_rebase_or_read_a_version(rule, is_gm, actor, submitter,
+                                                            expected):
+    """Plan 2b-4 Task 10: a draft is re-aimed, and a version read, by whoever submitted it or a
+    GM of the campaign; another player may do neither."""
+    assert rule(is_gm=is_gm, actor_sub=actor, submitted_by_sub=submitter) is expected
+
+
+@pytest.mark.parametrize("rule", [may_rebase_draft, may_read_version])
+@pytest.mark.parametrize("kw", [
+    {"is_gm": "yes", "actor_sub": "a", "submitted_by_sub": "b"},
+    {"is_gm": True, "actor_sub": "", "submitted_by_sub": "b"},
+    {"is_gm": True, "actor_sub": "a", "submitted_by_sub": " "},
+])
+def test_the_version_access_rules_refuse_what_they_cannot_read(rule, kw):
+    with pytest.raises(ValueError, match=rule.__name__):
+        rule(**kw)

@@ -12,6 +12,7 @@ from kirby_campaign import (
     check_add_pin,
     check_may_add,
     check_rosterable,
+    may_submit_version,
 )
 from kirby_campaign.versions import InheritanceMode, PinRefused, PinRequired
 
@@ -96,3 +97,21 @@ def test_who_may_add_at_all_is_asked_on_its_own():
         assert refused.value.reason is RosterRefusal.NOT_A_PLAYER
     with pytest.raises(ValueError):
         check_may_add(is_gm=1, member_role=None)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("status,expected", [
+    (RosterStatus.ACTIVE, True),
+    (RosterStatus.BENCHED, False),
+    (RosterStatus.RETIRED, False),
+    (RosterStatus.DEAD, False),
+])
+def test_only_an_active_character_takes_a_new_version(status, expected):
+    """Plan 2b-4 Task 10, ported from kirby-api's proposals (``roster_status != "active"`` was
+    refused, "revive it first"): a benched, retired or dead character takes no build change."""
+    assert may_submit_version(status=status) is expected
+
+
+@pytest.mark.parametrize("bad", ["active", None, 1])
+def test_may_submit_version_takes_only_a_roster_status(bad):
+    with pytest.raises(ValueError, match="may_submit_version"):
+        may_submit_version(status=bad)

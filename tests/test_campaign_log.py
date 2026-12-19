@@ -24,6 +24,7 @@ from kirby_campaign.campaign_log import (
     CampaignRestored,
     ChangeAppliedNow,
     ChangeWithdrawn,
+    DraftRebased,
     GmAct,
     InstanceAdded,
     MemberAdded,
@@ -64,6 +65,8 @@ SAMPLES = [
     VersionRejected("inst-1", 2, "over budget"),
     VersionRegressed("inst-1", 1, XpOnRegression.REFUND),
     VersionRegressed("inst-1", 1, XpOnRegression.FORFEIT),
+    DraftRebased("inst-1", 2, 3, 4, 40),
+    DraftRebased("inst-1", 2, 4, 3, -5),
     XpAwarded("inst-1", 5, "session 3", "session-1"),
     XpAwarded("inst-1", -2, "fix", None),
     XpAwardedV1("inst-1", 5, "session 3"),
@@ -97,6 +100,7 @@ TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
     "version_approved": (Timing.NEXT_SESSION, Timing.IMMEDIATELY),
     "version_rejected": (Timing.AT_ONCE, Timing.AT_ONCE),
     "version_regressed": (Timing.NEXT_SESSION, Timing.IMMEDIATELY),
+    "draft_rebased": (Timing.AT_ONCE, Timing.AT_ONCE),
     "xp_awarded": (Timing.AT_ONCE, Timing.AT_ONCE),
     "xp_refunded": (Timing.AT_ONCE, Timing.AT_ONCE),
     "rebased": (Timing.NEXT_SESSION, Timing.IMMEDIATELY),
@@ -684,3 +688,31 @@ def test_bible_written_wire_refuses_an_unknown_field():
 def test_ai_gm_approvals_wire_refuses_a_payload_that_is_not_a_list(bad):
     with pytest.raises(ValueError, match="acts"):
         from_wire("ai_gm_approvals_set", 1, {"acts": bad})
+
+
+# ---- 2b-4: a draft re-aimed at the base it reads now ---------------------------
+
+def test_a_draft_rebased_is_a_record_and_no_gm_act():
+    """Re-aiming a draft repeats its submission over another base version: like
+    ``VersionSubmitted`` it is a record (AT_ONCE) and no GM act, so an AI GM's re-aim is never
+    gated (plan 2b-4 Task 10)."""
+    event = DraftRebased("i", 2, 3, 4, 40)
+    assert DraftRebased in cl.EVENT_TYPES and DraftRebased.kind == "draft_rebased"
+    assert acts_of(event) == frozenset()
+    assert cl._FOLLOWS_SETTING[DraftRebased] is False
+    assert needs_person(Author("x", AuthorKind.AI_GM), acts_of(event),
+                        frozenset(GmAct)) is False
+
+
+@pytest.mark.parametrize("make", [
+    lambda: DraftRebased("", 1, 1, 2, 0),
+    lambda: DraftRebased("i", 0, 1, 2, 0),
+    lambda: DraftRebased("i", 1, 0, 2, 0),
+    lambda: DraftRebased("i", 1, 1, 0, 0),
+    lambda: DraftRebased("i", 1, 2, 2, 0),
+    lambda: DraftRebased("i", 1, 1, 2, True),
+    lambda: DraftRebased("i", 1, 1, 2, 1.5),
+])
+def test_draft_rebased_refuses_what_it_cannot_record(make):
+    with pytest.raises(ValueError, match="DraftRebased"):
+        make()

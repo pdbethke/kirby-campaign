@@ -17,6 +17,16 @@ dependency: kirby-cost is not imported (`tests/test_independence.py` stands).
 - `team.TeamType` (`HERO`, `VILLAIN`, `AGENCY`, `NEUTRAL`, `OTHER`).
 - `campaign_log.TeamAdded(instance_id, team_def_id)` (AT_ONCE, act `ADD_TEAM`) and
   `GmAct.ADD_TEAM`, beside `InstanceAdded`.
+- `versions.xp_available(*, published_cost, awarded, forfeited)`: the XP an instance has to
+  spend now (awarded, less the published version's xp_cost, less what regressions forfeited).
+  `check_xp` uses the same statement, so the check and the figure agree (plan 2b-4 Task 10).
+- `campaign_log.DraftRebased(instance_id, version_number, from_base_version, to_base_version,
+  xp_cost)`: a draft re-aimed at the base version its instance reads now. A record (AT_ONCE),
+  no GM act, like the `VersionSubmitted` it repeats (Q2).
+- `pending.may_rebase_draft` and `pending.may_read_version` (`*, is_gm, actor_sub,
+  submitted_by_sub`): the actor who submitted the version, or a GM.
+- `roster.may_submit_version(*, status: RosterStatus)`: only an ACTIVE character takes a new
+  version, as kirby-api's proposals refused any other status.
 
 ### Changed (breaking)
 - `team.TEAM_TYPES` (the tuple) and its export are removed; `TeamType` replaces it, so the domain

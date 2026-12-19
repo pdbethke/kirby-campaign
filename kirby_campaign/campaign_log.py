@@ -190,6 +190,33 @@ class VersionRegressed(CampaignEvent):
 
 
 @dataclass(frozen=True)
+class DraftRebased(CampaignEvent):
+    """A draft version was re-aimed at the base version its instance reads now (plan 2b-4 Task
+    10, Q2): its stored edits re-applied over ``to_base_version`` and re-costed by kirby-cost, so
+    ``xp_cost`` is the new cost (any int, as ``VersionSubmitted``'s). A record, like the
+    submission it repeats, and no GM act."""
+
+    kind: ClassVar[str] = "draft_rebased"
+    format_version: ClassVar[int] = 1
+    instance_id: str
+    version_number: int
+    from_base_version: int
+    to_base_version: int
+    xp_cost: int
+
+    def __post_init__(self) -> None:
+        require_text("DraftRebased", instance_id=self.instance_id)
+        _positive("DraftRebased", version_number=self.version_number,
+                  from_base_version=self.from_base_version,
+                  to_base_version=self.to_base_version)
+        if self.from_base_version == self.to_base_version:
+            raise ValueError(f"DraftRebased: from and to are both base version "
+                             f"{self.to_base_version}")
+        if not isinstance(self.xp_cost, int) or isinstance(self.xp_cost, bool):
+            raise ValueError(f"DraftRebased: xp_cost must be an int, got {self.xp_cost!r}")  # noqa: TRY004
+
+
+@dataclass(frozen=True)
 class XpAwardedV1(CampaignEvent):
     """An award as 0.4.0 defined it: positive, with no session. NEVER WRITTEN since 0.5.0 (the
     ``XpAwarded`` below replaced it); kept so an entry stored under format_version 1 still reads
@@ -613,6 +640,7 @@ _FOLLOWS_SETTING: dict[type[CampaignEvent], bool] = {
     VersionApproved: True,
     VersionRejected: False,
     VersionRegressed: True,
+    DraftRebased: False,
     XpAwardedV1: False,
     XpAwarded: False,
     XpRefunded: False,
@@ -641,6 +669,7 @@ _ACTS: dict[type[CampaignEvent], frozenset[GmAct]] = {
     VersionApproved: frozenset({GmAct.APPROVE_VERSION}),
     VersionRejected: frozenset({GmAct.REJECT_VERSION}),
     VersionRegressed: frozenset({GmAct.REGRESS}),
+    DraftRebased: frozenset(),
     XpAwardedV1: frozenset({GmAct.AWARD_XP}),
     XpAwarded: frozenset({GmAct.AWARD_XP}),
     XpRefunded: frozenset({GmAct.REFUND_XP}),

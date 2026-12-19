@@ -129,6 +129,27 @@ def xp_spent(*, blended_cost: int, base_cost: int) -> int:
     return blended_cost - base_cost
 
 
+def _available(*, awarded: int, already_spent: int, forfeited: int) -> int:
+    """The one statement of the XP an instance has to spend: awarded, less what the published
+    version spends, less what regressions forfeited. ``check_xp`` and ``xp_available`` both ask
+    it, so the check and the figure shown beside it cannot disagree."""
+    return awarded - already_spent - forfeited
+
+
+def xp_available(*, published_cost: int | None, awarded: int, forfeited: int) -> int:
+    """The XP an instance has to spend now (plan 2b-4 Task 10): ``awarded`` less the xp_cost of
+    the version published now (``published_cost``, None when none is) less ``forfeited``. A
+    version costing more than this is refused by ``check_version_xp``. The ledger's honest
+    numbers: it may be negative; only a negative ``forfeited`` and a non-int are refused."""
+    _require_int("xp_available", awarded=awarded, forfeited=forfeited)
+    if published_cost is not None:
+        _require_int("xp_available", published_cost=published_cost)
+    if forfeited < 0:
+        raise ValueError(f"xp_available: forfeited ({forfeited}) may not be negative")
+    return _available(awarded=awarded, already_spent=0 if published_cost is None else published_cost,
+                      forfeited=forfeited)
+
+
 def check_xp(*, spent: int, awarded: int, already_spent: int, forfeited: int) -> None:
     """Refuse a version that spends more than is available.
 
@@ -149,7 +170,7 @@ def check_xp(*, spent: int, awarded: int, already_spent: int, forfeited: int) ->
                  forfeited=forfeited)
     if forfeited < 0:
         raise ValueError(f"check_xp: forfeited ({forfeited}) may not be negative")
-    available = awarded - already_spent - forfeited
+    available = _available(awarded=awarded, already_spent=already_spent, forfeited=forfeited)
     if spent > available:
         raise NotEnoughXp(spent, available)
 

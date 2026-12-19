@@ -13,9 +13,11 @@ from kirby_campaign.versions import (
     VersionState,
     VersionStateError,
     base_version_to_read,
+    check_version_xp,
     check_xp,
     mode_of,
     next_state,
+    xp_available,
     xp_spent,
 )
 
@@ -431,3 +433,38 @@ def test_check_approvable_refuses_a_moved_base_by_name():
 def test_check_approvable_refuses_what_is_not_a_version_number(kw):
     with pytest.raises(ValueError, match="check_approvable"):
         v.check_approvable(**kw)
+
+
+# ---- 2b-4: the XP available, one implementation ---------------------------------
+
+@pytest.mark.parametrize("published,awarded,forfeited,expected", [
+    (None, 100, 0, 100),
+    (50, 100, 0, 50),
+    (50, 100, 10, 40),
+    (-20, 0, 0, 20),     # a published sell-back gives its points back
+    (None, -5, 0, -5),   # the ledger's honest numbers may be negative
+])
+def test_xp_available_is_awarded_less_published_less_forfeited(published, awarded, forfeited,
+                                                               expected):
+    assert xp_available(published_cost=published, awarded=awarded,
+                        forfeited=forfeited) == expected
+
+
+def test_check_xp_refuses_at_exactly_what_xp_available_says():
+    available = xp_available(published_cost=50, awarded=100, forfeited=10)
+    check_version_xp(version_cost=50 + available, published_cost=50, awarded=100, forfeited=10)
+    with pytest.raises(NotEnoughXp) as e:
+        check_version_xp(version_cost=51 + available, published_cost=50, awarded=100,
+                         forfeited=10)
+    assert e.value.available == available
+
+
+@pytest.mark.parametrize("kw", [
+    {"published_cost": "50", "awarded": 100, "forfeited": 0},
+    {"published_cost": None, "awarded": True, "forfeited": 0},
+    {"published_cost": None, "awarded": 100, "forfeited": -1},
+    {"published_cost": None, "awarded": 100, "forfeited": 1.0},
+])
+def test_xp_available_refuses_what_it_cannot_read(kw):
+    with pytest.raises(ValueError, match="xp_available"):
+        xp_available(**kw)

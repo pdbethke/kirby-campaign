@@ -132,6 +132,27 @@ def may_approve(*, is_gm: bool, actor_sub: str, submitted_by_sub: str) -> bool:
     return is_gm
 
 
+def _submitter_or_gm(rule: str, *, is_gm: bool, actor_sub: str, submitted_by_sub: str) -> bool:
+    if not isinstance(is_gm, bool):
+        raise ValueError(f"{rule}: is_gm {is_gm!r} is not a bool")  # noqa: TRY004
+    require_text(rule, actor_sub=actor_sub, submitted_by_sub=submitted_by_sub)
+    return is_gm or actor_sub == submitted_by_sub
+
+
+def may_rebase_draft(*, is_gm: bool, actor_sub: str, submitted_by_sub: str) -> bool:
+    """Who may re-aim a draft at the base version its instance reads now (plan 2b-4 Task 10,
+    Q2): the actor who submitted it, or a GM of the campaign."""
+    return _submitter_or_gm("may_rebase_draft", is_gm=is_gm, actor_sub=actor_sub,
+                            submitted_by_sub=submitted_by_sub)
+
+
+def may_read_version(*, is_gm: bool, actor_sub: str, submitted_by_sub: str) -> bool:
+    """Who may read one version in full (its edits, blended build and XP; plan 2b-4 Task 10):
+    the actor who submitted it, or a GM of the campaign. Another player may not."""
+    return _submitter_or_gm("may_read_version", is_gm=is_gm, actor_sub=actor_sub,
+                            submitted_by_sub=submitted_by_sub)
+
+
 @dataclass(frozen=True)
 class InstancePin:
     """What a pin check reads of an instance: its own mode (None: it inherits the campaign's)

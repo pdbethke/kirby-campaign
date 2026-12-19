@@ -41,6 +41,7 @@ from kirby_campaign.campaign_log import (
     CampaignRestored,
     ChangeAppliedNow,
     ChangeWithdrawn,
+    DraftRebased,
     GmAct,
     InstanceAdded,
     MemberAdded,
@@ -192,6 +193,8 @@ from kirby_campaign.pending import (
     blocking_entry,
     check_campaign_pinnable,
     may_approve,
+    may_read_version,
+    may_rebase_draft,
     may_submit,
     what_unblocks,
 )
@@ -212,6 +215,7 @@ from kirby_campaign.roster import (
     check_add_pin,
     check_may_add,
     check_rosterable,
+    may_submit_version,
 )
 from kirby_campaign.rulings import RulingRecord, rulings_in_fight
 from kirby_campaign.sessions import (
@@ -288,6 +292,7 @@ from kirby_campaign.versions import (
     mode_of,
     next_state,
     require_pin_when_pinned,
+    xp_available,
     xp_spent,
 )
 from kirby_campaign.world_date import WorldDate
@@ -374,6 +379,7 @@ __all__ = [
     "ConflictKind",
     "Consequences",
     "Death",
+    "DraftRebased",
     "EncounterHook",
     "EndRelation",
     "EntityRef",
@@ -530,8 +536,11 @@ __all__ = [
     "may_read_by_session",
     "may_read_relationship",
     "may_read_tier",
+    "may_read_version",
+    "may_rebase_draft",
     "may_restore_campaign",
     "may_submit",
+    "may_submit_version",
     "may_withdraw",
     "mode_of",
     "needs_person",
@@ -561,5 +570,6 @@ __all__ = [
     "weapon_groups_in_fight",
     "what_unblocks",
     "when_it_applies",
+    "xp_available",
     "xp_spent",
 ]
