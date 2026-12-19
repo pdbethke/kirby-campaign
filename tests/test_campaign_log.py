@@ -6,6 +6,7 @@ import itertools
 import json
 
 import pytest
+from kirby_combat import Doubling, GearEconomy
 
 from kirby_campaign import campaign_log as cl
 from kirby_campaign.bible import HouseRules, ProhibitedKind, Prohibition
@@ -25,6 +26,7 @@ from kirby_campaign.campaign_log import (
     ChangeAppliedNow,
     ChangeWithdrawn,
     DraftRebased,
+    FightTermsSet,
     GmAct,
     InstanceAdded,
     MemberAdded,
@@ -93,6 +95,8 @@ SAMPLES = [
     AppliesAtSet(AppliesAt.IMMEDIATELY),
     AiGmApprovalsSet(frozenset({GmAct.AWARD_XP, GmAct.ADD_MEMBER})),
     AiGmApprovalsSet(frozenset()),
+    FightTermsSet(GearEconomy.MONEY, Doubling.STRENGTH),
+    FightTermsSet(GearEconomy.POINTS, Doubling.NOTHING),
 ]
 
 TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
@@ -119,6 +123,7 @@ TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
     "member_removed": (Timing.AT_ONCE, Timing.AT_ONCE),
     "applies_at_set": (Timing.AT_ONCE, Timing.AT_ONCE),
     "ai_gm_approvals_set": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "fight_terms_set": (Timing.AT_ONCE, Timing.AT_ONCE),
 }
 
 
@@ -716,3 +721,38 @@ def test_a_draft_rebased_is_a_record_and_no_gm_act():
 def test_draft_rebased_refuses_what_it_cannot_record(make):
     with pytest.raises(ValueError, match="DraftRebased"):
         make()
+
+
+# ---- plan 3 (fights) Task 8: the campaign's fight terms --------------------
+
+def test_the_fight_terms_are_a_gm_act_of_their_own():
+    assert GmAct.SET_FIGHT_TERMS.value == "set_fight_terms"
+    assert acts_of(FightTermsSet(GearEconomy.POINTS, Doubling.EVERYTHING)) == {
+        GmAct.SET_FIGHT_TERMS}
+    ai = Author("ai-1", AuthorKind.AI_GM)
+    assert needs_person(ai, frozenset({GmAct.SET_FIGHT_TERMS}),
+                        frozenset({GmAct.SET_FIGHT_TERMS})) is True
+
+
+def test_the_fight_terms_take_effect_at_once_whatever_the_setting():
+    """A fight pins its terms when it is created, so a change never reaches a fight already
+    running; like a bible write (house rules), it is not held for the next session."""
+    event = FightTermsSet(GearEconomy.MONEY, Doubling.NOTHING)
+    for setting in AppliesAt:
+        assert when_it_applies(event, setting) is Timing.AT_ONCE
+
+
+def test_the_fight_terms_travel_as_the_engines_values():
+    assert to_wire(FightTermsSet(GearEconomy.MONEY, Doubling.STRENGTH)) == {
+        "gear_economy": "money", "doubling": "strength"}
+    assert from_wire("fight_terms_set", 1, {"gear_economy": "points", "doubling": "everything"}
+                     ) == FightTermsSet(GearEconomy.POINTS, Doubling.EVERYTHING)
+    with pytest.raises(ValueError, match="barter"):
+        from_wire("fight_terms_set", 1, {"gear_economy": "barter", "doubling": "nothing"})
+
+
+def test_the_fight_terms_refuse_bare_strings():
+    with pytest.raises(ValueError, match="gear_economy"):
+        FightTermsSet("points", Doubling.NOTHING)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="doubling"):
+        FightTermsSet(GearEconomy.POINTS, "nothing")  # type: ignore[arg-type]

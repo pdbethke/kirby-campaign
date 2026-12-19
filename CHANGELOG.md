@@ -25,6 +25,10 @@ dependency, and nothing imports a seat implementation: `Controller` is this pack
   (ownership asked first, then the controller, the old declaration order),
   `may_watch(*, purpose, is_gm, is_operator, membership_active)` (Q10; a fight campaign's answer is
   `may_fight_in`'s) and `may_read_decisions(*, is_gm, is_operator)` (Q7). Operators count as the GM.
+- `campaign_log`: `GmAct.SET_FIGHT_TERMS` and the event `FightTermsSet(gear_economy, doubling)` (kind
+  `fight_terms_set`, version 1): a campaign's part of a fight's terms, both stated whole, AT_ONCE (a fight
+  pins its terms at create), act `SET_FIGHT_TERMS`. The two types are kirby-combat's `GearEconomy` and
+  `Doubling` (kirby-cost's own classes, on kirby-combat 0.51.0's import surface); no new dependency.
 
 ## 0.8.0
 

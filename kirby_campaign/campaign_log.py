@@ -32,6 +32,8 @@ from enum import Enum
 from types import MappingProxyType
 from typing import Any, ClassVar
 
+from kirby_combat import Doubling, GearEconomy
+
 from kirby_campaign._checks import require_text
 from kirby_campaign.bible import HouseRules
 from kirby_campaign.campaign_roles import CampaignRole
@@ -71,6 +73,7 @@ class GmAct(Enum):
     WRITE_BIBLE = "write_bible"
     ADD_MEMBER = "add_member"
     REMOVE_MEMBER = "remove_member"
+    SET_FIGHT_TERMS = "set_fight_terms"
 
 
 class AuthorKind(Enum):
@@ -566,6 +569,33 @@ class AiGmApprovalsSet(CampaignEvent):
                 f"AiGmApprovalsSet: acts {self.acts!r} is not a frozenset of GmAct")
 
 
+@dataclass(frozen=True)
+class FightTermsSet(CampaignEvent):
+    """The campaign's part of a fight's terms became ``gear_economy`` and ``doubling``: what every
+    fight it creates states for kirby-combat's ``FightTerms.gear`` and ``FightTerms.doubling``
+    (plan 3, Q5). Both stated each time, whole. The classes ``FightTerms`` takes, from
+    kirby-combat's import surface (kirby-cost's own, never copies), so the campaign, the fight and
+    the build engine read one vocabulary.
+
+    A GM act (``SET_FIGHT_TERMS``), so an AI GM's change can wait for a person, and AT_ONCE: a
+    fight pins its terms when it is created, so a change never reaches a fight already running,
+    and holding it for the next session would only make the next fight use the old ones (a bible
+    write, which carries the house rules, is AT_ONCE for the same reason)."""
+
+    kind: ClassVar[str] = "fight_terms_set"
+    format_version: ClassVar[int] = 1
+    gear_economy: GearEconomy
+    doubling: Doubling
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.gear_economy, GearEconomy):
+            raise ValueError(  # noqa: TRY004
+                f"FightTermsSet: gear_economy {self.gear_economy!r} is not a GearEconomy")
+        if not isinstance(self.doubling, Doubling):
+            raise ValueError(  # noqa: TRY004
+                f"FightTermsSet: doubling {self.doubling!r} is not a Doubling")
+
+
 # ---- wire format -----------------------------------------------------------
 
 def _enum_of(hint: Any) -> type[Enum] | None:
@@ -660,6 +690,7 @@ _FOLLOWS_SETTING: dict[type[CampaignEvent], bool] = {
     MemberRemoved: False,
     AppliesAtSet: False,
     AiGmApprovalsSet: False,
+    FightTermsSet: False,
 }
 
 #: Per kind: the GM acts its event records (empty: not a GM act). Explicit for every class: a
@@ -689,6 +720,7 @@ _ACTS: dict[type[CampaignEvent], frozenset[GmAct]] = {
     MemberRemoved: frozenset({GmAct.REMOVE_MEMBER}),
     AppliesAtSet: frozenset(),
     AiGmApprovalsSet: frozenset(),
+    FightTermsSet: frozenset({GmAct.SET_FIGHT_TERMS}),
 }
 
 #: A regression's XP choice is a GM act of its own: refunding the spent XP is REFUND_XP (spec
