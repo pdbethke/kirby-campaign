@@ -40,6 +40,12 @@ POOL = (
     c("b-10", "Obsidian", 520), c("b-11", "Jasper", 600), c("b-12", "Onyx", 640),
 )
 
+#: Seed 42, count 3 over POOL. Checked by hand: the anchor is Jasper (600); +/-10% (540..660)
+#: holds only Onyx, +/-20% (480..720) holds Pumice, Obsidian and Onyx, so the band is 20 and two
+#: of those three are sampled.
+PINNED_42 = Roster(base_ids=("b-11", "b-09", "b-12"), names=("Jasper", "Pumice", "Onyx"),
+                   costs=(600, 500, 640), anchor_cost=600, band_pct=20)
+
 
 def test_returns_the_requested_count_of_distinct_fighters():
     r = pick(POOL, rng=random.Random(1234), count=4)
@@ -79,14 +85,9 @@ def test_the_pools_order_does_not_change_the_roster():
 
 
 def test_a_seed_gives_a_known_roster():
-    """Determinism pinned to numbers: the anchor is drawn first, then the sample, both from the
-    one ``random.Random``."""
-    r = pick(POOL, rng=random.Random(42), count=3)
-    rng = random.Random(42)
-    ordered = sorted(POOL, key=lambda x: x.base_id)
-    anchor = rng.choice(ordered)
-    assert r.base_ids[0] == anchor.base_id
-    assert r.anchor_cost == anchor.total_cost
+    """Determinism pinned to numbers: the whole roster seed 42 draws from ``POOL`` (the anchor
+    first, then the sample, both from the one ``random.Random``)."""
+    assert pick(POOL, rng=random.Random(42), count=3) == PINNED_42
 
 
 def test_the_band_widens_only_as_far_as_it_must():
@@ -190,6 +191,15 @@ def test_a_candidate_refuses_a_value_of_the_wrong_kind(over):
 
 
 # ------------------------------------------------------------------ by name
+def test_a_name_given_twice_is_refused_naming_it():
+    """A fighter does not fight themselves; ``pick`` never seats one base twice and neither does a
+    named roster. Compared as the match is, regardless of case."""
+    with pytest.raises(RosterUnavailable, match="Gravel"):
+        by_names(POOL, ["Gravel", "Slate", "Gravel"])
+    with pytest.raises(RosterUnavailable, match="twice"):
+        by_names(POOL, ["Gravel", "Slate", "GRAVEL"])
+
+
 def test_named_fighters_are_seated_in_the_order_named():
     r = by_names(POOL, ["Quartz", "Gravel", "Onyx"])
     assert r.base_ids == ("b-03", "b-01", "b-12")

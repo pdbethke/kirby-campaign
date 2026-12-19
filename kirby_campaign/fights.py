@@ -1,45 +1,62 @@
 """Who may do what in a fight: declare for a combatant, watch, read the seats' decisions (plan 3
 Task 6; lifted from the old fight routes' guards, Q7 and Q10).
 
-PURE: the consumer states each fact (whether the actor holds GM in the fight's campaign, whether
-they are an operator of its org, their Zitadel ``sub``, their membership) and asks. Org tenancy is
-the consumer's: nobody outside the campaign's org is ever asked about here.
+PURE: the caller states each fact (whether the actor holds GM in the fight's campaign, whether
+they are an operator of its org, the identity provider's subject for the actor and for the
+combatant's player, their membership) and asks. Org tenancy is the caller's: nobody outside the
+campaign's org is ever asked about here.
 
-**Operators count as the GM** in every rule below, as they do in the one GM check the campaign
-service already makes (an operator of the campaign's org passes it). The rules take ``is_operator``
-separately so a caller states it rather than folding it into ``is_gm`` by hand.
+**Operators count as the GM** in every rule below, as they do in the operator rule of the one GM
+check (an operator of the campaign's org passes it). The rules take ``is_operator`` separately so
+a caller states it rather than folding it into ``is_gm`` by hand.
 """
 from __future__ import annotations
+
+from enum import Enum
 
 from kirby_campaign._checks import require_bool, require_text
 from kirby_campaign.campaign_roles import FightPurpose, may_fight_in
 from kirby_campaign.seating import Controller
 
 
-def may_declare(*, is_gm: bool, is_operator: bool, actor_sub: str, player_sub: str | None,
-                controller: Controller) -> bool:
-    """May ``actor_sub`` declare this combatant's actions (its Phase, its orders, its answer to an
-    out-of-turn question)?
+class DeclareRefusal(Enum):
+    """Why a declaration is refused. Two different answers on purpose: one is "not yours", the
+    other "nobody declares for this combatant", and a caller says them differently."""
 
-    Only a ``PLAYER``-controlled combatant takes declarations at all: a seat answers for every
-    other one, so nobody declares for it, the GM included. For a player's combatant: the GM (or an
-    operator) may declare for anybody; anyone else only for the combatant whose ``player_sub``
-    is theirs. ``player_sub`` None is a combatant no player was named for: the GM's alone.
+    #: The actor holds no GM, is not an operator and is not the combatant's player.
+    NOT_YOURS = "not_yours"
+    #: The actor may declare for the combatant, but a seat (not a player) answers for it, so a
+    #: declaration would be dropped rather than honoured. Refused, not dropped.
+    A_SEAT_ANSWERS = "a_seat_answers"
+
+
+def declare_refusal(*, is_gm: bool, is_operator: bool, actor_sub: str, player_sub: str | None,
+                    controller: Controller) -> DeclareRefusal | None:
+    """Why ``actor_sub`` may not declare this combatant's actions (its Phase, its orders, its answer
+    to an out-of-turn question), or None when they may.
+
+    Asked in the old order of a declaration: ownership first, then the controller. Ownership: the
+    GM (or an operator) may declare for anybody; anyone else only for the combatant whose
+    ``player_sub`` is theirs (``player_sub`` None is a combatant no player was named for: the
+    GM's alone); otherwise ``NOT_YOURS``. Then only a ``PLAYER``-controlled combatant takes a
+    declaration at all; for any other a seat answers, the GM included: ``A_SEAT_ANSWERS``. So a
+    stranger asking about a seat's combatant hears ``NOT_YOURS``, and learns nothing of who
+    controls it.
 
     This is the OWNERSHIP half of a declaration; whether the declared action is legal is the
     engine's.
     """
-    require_bool("may_declare", is_gm=is_gm, is_operator=is_operator)
-    require_text("may_declare", actor_sub=actor_sub)
+    require_bool("declare_refusal", is_gm=is_gm, is_operator=is_operator)
+    require_text("declare_refusal", actor_sub=actor_sub)
     if player_sub is not None:
-        require_text("may_declare", player_sub=player_sub)
+        require_text("declare_refusal", player_sub=player_sub)
     if not isinstance(controller, Controller):
-        raise ValueError(f"may_declare: controller {controller!r} is not a Controller")  # noqa: TRY004
+        raise ValueError(f"declare_refusal: controller {controller!r} is not a Controller")  # noqa: TRY004
+    if not (is_gm or is_operator or (player_sub is not None and actor_sub == player_sub)):
+        return DeclareRefusal.NOT_YOURS
     if controller is not Controller.PLAYER:
-        return False
-    if is_gm or is_operator:
-        return True
-    return player_sub is not None and actor_sub == player_sub
+        return DeclareRefusal.A_SEAT_ANSWERS
+    return None
 
 
 def may_watch(*, purpose: FightPurpose | None, is_gm: bool, is_operator: bool,
@@ -54,6 +71,8 @@ def may_watch(*, purpose: FightPurpose | None, is_gm: bool, is_operator: bool,
         raise ValueError(f"may_watch: purpose {purpose!r} is not a FightPurpose or None")
     require_bool("may_watch", is_gm=is_gm, is_operator=is_operator,
                  membership_active=membership_active)
+    # Watching a story fight is deliberately its own rule (Q10), not may_fight_in's: the two agree
+    # today, and a change to who may START a story fight must not silently change who may watch.
     if purpose is None:
         return is_gm or is_operator or membership_active
     return may_fight_in(purpose=purpose, is_operator=is_operator, is_gm=is_gm,

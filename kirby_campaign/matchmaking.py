@@ -135,7 +135,8 @@ def by_names(pool: Sequence[Candidate], *, names: Sequence[str], fewest: int,
     Each name must match exactly one candidate, compared whole and regardless of case (the old
     match was a SQL ILIKE on the name; a ``%`` or ``_`` in a name is now an ordinary character,
     never a pattern). An unknown or ambiguous name raises ``RosterUnavailable`` naming it rather
-    than quietly seating someone else. The fighters are seated in the order named; the first is
+    than quietly seating someone else, and so does a name given twice (compared as the match is,
+    regardless of case). The fighters are seated in the order named; the first is
     the anchor and the band is ``round(100 * largest cost distance from the anchor / the
     anchor's cost)`` (0 for a zero-cost anchor). The number named must lie in ``fewest..most``
     (``ValueError``), checked after every name is found, as before.
@@ -147,6 +148,11 @@ def by_names(pool: Sequence[Candidate], *, names: Sequence[str], fewest: int,
         require_text("by_names", name=want)
     _require_bounds("by_names", fewest, most)
     candidates = _require_pool("by_names", pool)
+    seen: set[str] = set()
+    for want in names:
+        if want.lower() in seen:
+            raise RosterUnavailable(f"{want!r} is named twice; a fighter does not fight themselves")
+        seen.add(want.lower())
 
     chosen: list[Candidate] = []
     for want in names:

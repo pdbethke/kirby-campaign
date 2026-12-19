@@ -1,6 +1,7 @@
 """kirby-campaign is pure code: the campaign's rules, and nothing that stores, serves or fetches.
 
-Rows live in kirby-campaign-service, HTTP in kirby-api; this package is handed facts and answers.
+Rows live in the service that stores them, HTTP in the gateway; this package is handed facts and
+answers.
 A rule that quietly reads a table, an environment variable or a file is a rule nobody can test in
 memory and nobody can find by reading the rules. So the boundary is asserted, not trusted
 (modelled on kirby-cost's guard of the same name).
@@ -121,8 +122,8 @@ def test_the_allowlist_excludes_something():
 
 # --------------------------------------------------------------------------- the checks
 def test_no_database_web_or_network_library():
-    """The campaign's rules store nothing and call nothing: rows are kirby-campaign-service's,
-    HTTP is kirby-api's. A storage or network import here is a second service growing inside the
+    """The campaign's rules store nothing and call nothing: rows are the storing service's, HTTP
+    is the gateway's. A storage or network import here is a second service growing inside the
     rules, where no in-memory test can reach it."""
     offenders = _offending_imports(STORAGE_WEB_NETWORK)
     assert not offenders, ("kirby_campaign/ must not store, serve or fetch:\n"
@@ -130,9 +131,9 @@ def test_no_database_web_or_network_library():
 
 
 def test_nothing_above_this_package_is_imported():
-    """kirby-campaign sits below the seat layer, the campaign service and the gateway: they call
+    """kirby-campaign sits below the seat layer, the storing service and the gateway: they call
     these rules. Importing any of them inverts the layering, so a rule would depend on a service's
-    rows or a seat's shape (the service maps its seat controller to ``seating.Controller``, never
+    rows or a seat's shape (the caller maps its seat controller to ``seating.Controller``, never
     the reverse)."""
     offenders = _offending_imports(ABOVE)
     assert not offenders, ("kirby_campaign/ imports a package that sits above it:\n"

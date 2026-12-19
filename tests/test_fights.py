@@ -12,54 +12,83 @@ import itertools
 
 import pytest
 
-from kirby_campaign import FightPurpose, fights, may_fight_in
+from kirby_campaign import DeclareRefusal, FightPurpose, fights, may_fight_in
 from kirby_campaign.seating import Controller
+
+NOT_YOURS = DeclareRefusal.NOT_YOURS
+A_SEAT_ANSWERS = DeclareRefusal.A_SEAT_ANSWERS
 
 
 def declare(**over):
     args = {"is_gm": False, "is_operator": False, "actor_sub": "peter", "player_sub": "peter",
             "controller": Controller.PLAYER}
     args.update(over)
-    return fights.may_declare(**args)
+    return fights.declare_refusal(**args)
 
 
 # ------------------------------------------------------------------ declare
+def test_the_refusal_vocabulary():
+    assert [r.value for r in DeclareRefusal] == ["not_yours", "a_seat_answers"]
+
+
 def test_a_player_declares_for_their_own_combatant():
-    assert declare() is True
+    assert declare() is None
 
 
 def test_a_player_may_not_declare_for_another_players_combatant():
-    assert declare(actor_sub="stranger") is False
+    assert declare(actor_sub="stranger") is NOT_YOURS
 
 
 def test_nobody_but_the_gm_declares_for_a_combatant_with_no_player():
-    assert declare(player_sub=None) is False
-    assert declare(player_sub=None, is_gm=True) is True
+    assert declare(player_sub=None) is NOT_YOURS
+    assert declare(player_sub=None, is_gm=True) is None
 
 
 def test_the_gm_may_declare_for_anybodys_combatant():
-    assert declare(actor_sub="gm", is_gm=True) is True
+    assert declare(actor_sub="gm", is_gm=True) is None
 
 
 def test_an_operator_declares_as_the_gm_does():
-    """kirby-command's one GM check passes an operator of the campaign's org (``holds_gm``)."""
-    assert declare(actor_sub="ops", is_operator=True) is True
+    """The operator rule of the one GM check passes an operator of the campaign's org."""
+    assert declare(actor_sub="ops", is_operator=True) is None
 
 
 @pytest.mark.parametrize("controller", [Controller.MODEL, Controller.GM, Controller.EV])
-@pytest.mark.parametrize("who", [{}, {"is_gm": True}, {"is_operator": True}])
-def test_nobody_declares_for_a_combatant_a_seat_answers_for(controller, who):
-    """A model's Phase is nobody's to declare, the GM's included."""
-    assert declare(controller=controller, **who) is False
+@pytest.mark.parametrize("who", [{"actor_sub": "gm", "is_gm": True},
+                                 {"actor_sub": "ops", "is_operator": True},
+                                 {}])
+def test_a_declaration_for_a_seats_combatant_is_refused_not_dropped(controller, who):
+    """Ported from ``test_a_declaration_for_a_model_controlled_actor_is_refused_not_dropped``: the
+    GM may declare for anybody, but a seat answers for this combatant, so the declaration would be
+    dropped; it is refused, with its own reason. Also its own player (``{}``): a player's
+    character seated to a seat is refused at create, and if one were here it is still a seat's."""
+    assert declare(controller=controller, **who) is A_SEAT_ANSWERS
+
+
+@pytest.mark.parametrize("controller", [Controller.MODEL, Controller.GM, Controller.EV])
+def test_a_stranger_asking_about_a_seats_combatant_hears_not_yours(controller):
+    """Ownership is asked first (the old declaration order), so a stranger learns nothing of who
+    controls a combatant that is not theirs."""
+    assert declare(actor_sub="stranger", controller=controller) is NOT_YOURS
+    assert declare(player_sub=None, controller=controller) is NOT_YOURS
 
 
 @pytest.mark.parametrize("over", [
     {"is_gm": None}, {"is_operator": 1}, {"actor_sub": ""}, {"actor_sub": None},
     {"player_sub": ""}, {"player_sub": 7}, {"controller": "player"},
 ])
-def test_may_declare_refuses_a_value_of_the_wrong_kind(over):
+def test_declare_refusal_refuses_a_value_of_the_wrong_kind(over):
     with pytest.raises(ValueError):
         declare(**over)
+
+
+def test_the_story_watch_rule_agrees_with_may_fight_in_today():
+    """``may_watch`` keeps the story rule as its own statement (Q10); today it says what
+    ``may_fight_in`` says for a story campaign. If one changes, this names the drift."""
+    for is_gm, is_operator, active in itertools.product((False, True), repeat=3):
+        assert fights.may_watch(purpose=None, is_gm=is_gm, is_operator=is_operator,
+                                membership_active=active) is may_fight_in(
+            purpose=None, is_gm=is_gm, is_operator=is_operator, membership_active=active)
 
 
 # ------------------------------------------------------------------ watch (Q10)

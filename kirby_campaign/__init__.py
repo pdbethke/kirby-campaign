@@ -115,7 +115,7 @@ from kirby_campaign.documents import (
     normalise_tag,
     reading_tier,
 )
-from kirby_campaign.fights import may_declare, may_read_decisions, may_watch
+from kirby_campaign.fights import DeclareRefusal, declare_refusal, may_read_decisions, may_watch
 from kirby_campaign.history import (
     CONDITION_KINDS,
     HISTORY_OUTCOMES,
@@ -395,6 +395,7 @@ __all__ = [
     "Consequences",
     "Controller",
     "Death",
+    "DeclareRefusal",
     "DraftRebased",
     "EncounterHook",
     "EndRelation",
@@ -537,6 +538,7 @@ __all__ = [
     "check_version_xp",
     "check_xp",
     "consequences_of_hit",
+    "declare_refusal",
     "due",
     "effective",
     "effective_character",
@@ -554,7 +556,6 @@ __all__ = [
     "may_approve",
     "may_change_settings",
     "may_create",
-    "may_declare",
     "may_fight_in",
     "may_publish",
     "may_read_by_session",

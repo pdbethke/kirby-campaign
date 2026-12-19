@@ -18,9 +18,11 @@ dependency, and nothing imports a seat implementation: `Controller` is this pack
   band_pct)`, `RosterUnavailable`, `pick(pool, *, count, rng, bands, fewest, most)` (the pool ordered by
   base id, one anchor from `rng`, the band widened in the order stated until `count - 1` others fit) and
   `by_names(pool, *, names, fewest, most)` (each name matches one candidate whole, case-insensitive; band
-  `round(100 * spread / anchor)`). Bands and bounds are required; the harness's 10/20/35 and 3..10 are
+  `round(100 * spread / anchor)`; a name given twice is refused). Bands and bounds are required; the harness's 10/20/35 and 3..10 are
   the caller's to state.
-- `fights`: `may_declare(*, is_gm, is_operator, actor_sub, player_sub, controller)`,
+- `fights`: `DeclareRefusal` (`NOT_YOURS`, `A_SEAT_ANSWERS`) and
+  `declare_refusal(*, is_gm, is_operator, actor_sub, player_sub, controller) -> DeclareRefusal | None`
+  (ownership asked first, then the controller, the old declaration order),
   `may_watch(*, purpose, is_gm, is_operator, membership_active)` (Q10; a fight campaign's answer is
   `may_fight_in`'s) and `may_read_decisions(*, is_gm, is_operator)` (Q7). Operators count as the GM.
 
