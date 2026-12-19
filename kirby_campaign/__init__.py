@@ -195,6 +195,7 @@ from kirby_campaign.pending import (
     may_approve,
     may_read_version,
     may_rebase_draft,
+    may_reject,
     may_submit,
     what_unblocks,
 )
@@ -538,6 +539,7 @@ __all__ = [
     "may_read_tier",
     "may_read_version",
     "may_rebase_draft",
+    "may_reject",
     "may_restore_campaign",
     "may_submit",
     "may_submit_version",

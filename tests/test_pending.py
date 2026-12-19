@@ -20,6 +20,7 @@ from kirby_campaign import (
     may_approve,
     may_read_version,
     may_rebase_draft,
+    may_reject,
     may_submit,
     what_unblocks,
 )
@@ -199,3 +200,25 @@ def test_the_submitter_or_a_gm_may_rebase_or_read_a_version(rule, is_gm, actor, 
 def test_the_version_access_rules_refuse_what_they_cannot_read(rule, kw):
     with pytest.raises(ValueError, match=rule.__name__):
         rule(**kw)
+
+
+@pytest.mark.parametrize("is_gm,actor,submitter,expected", [
+    (True, "gm-1", "player-1", True),
+    (False, "player-2", "player-1", False),
+    (True, "gm-1", "gm-1", False),
+    (False, "player-1", "player-1", False),
+])
+def test_may_reject_refuses_the_submitter_and_a_non_gm(is_gm, actor, submitter, expected):
+    """kirby-api's approver rule guarded reject as well as approve: the submitter resolves
+    neither, even holding GM (plan 2b-4 Task 10 fix round 1)."""
+    assert may_reject(is_gm=is_gm, actor_sub=actor, submitted_by_sub=submitter) is expected
+
+
+@pytest.mark.parametrize("kw", [
+    {"is_gm": "yes", "actor_sub": "a", "submitted_by_sub": "b"},
+    {"is_gm": True, "actor_sub": "", "submitted_by_sub": "b"},
+    {"is_gm": True, "actor_sub": "a", "submitted_by_sub": " "},
+])
+def test_may_reject_refuses_what_it_cannot_read(kw):
+    with pytest.raises(ValueError, match="may_reject"):
+        may_reject(**kw)

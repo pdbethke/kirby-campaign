@@ -12,7 +12,8 @@ dependency: kirby-cost is not imported (`tests/test_independence.py` stands).
   shape as `effective_team`: None inherits, `""` is honoured, no instance answers the definition
   with state None. The three current vitals are not character state (plan 2b-4, R4).
 - `pending.may_approve(*, is_gm, actor_sub, submitted_by_sub)`: False for the actor who submitted
-  the version whether or not they hold GM, then GM only (R10).
+  the version whether or not they hold GM, then GM only (R10). `pending.may_reject`, same
+  signature and the same rule (one body): kirby-api's approver rule guarded reject too.
 - `bible.binds(*, is_npc)`: house rules bind a player character, not a GM's NPC (Q3).
 - `team.TeamType` (`HERO`, `VILLAIN`, `AGENCY`, `NEUTRAL`, `OTHER`).
 - `campaign_log.TeamAdded(instance_id, team_def_id)` (AT_ONCE, act `ADD_TEAM`) and
