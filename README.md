@@ -216,7 +216,7 @@ The CHANGELOG has each signature. 0.6.0 is merged to main and on PyPI (2026-12-1
 
 ## House rules and name conflicts (0.7.0)
 
-Plan 2b-3 of the kirby-api lift. Built on the branch `lift/2b3-rules`: not merged, pushed or published.
+Plan 2b-3 of the kirby-api lift. Merged to main (tag `v0.7.0`) and published 2026-12-16.
 
 - **`bible`.** `HouseRules(build_total, max_active_points_per_power, max_multipower_pool, vpp_allowed,
   prohibitions)`: every field stated, None a rule the bible does not state, numbers whole and 0 or more.
@@ -235,6 +235,35 @@ Plan 2b-3 of the kirby-api lift. Built on the branch `lift/2b3-rules`: not merge
   `real_history_strictness`.
 - **`campaign_log`.** `BibleField` loses `SOURCE_DOCUMENTS`; `BibleWritten` is format 2, its house rules a
   `HouseRules`. Format 1 has no reader: the service's migration refuses a stored version-1 entry.
+
+The CHANGELOG has each signature.
+
+## Characters, versions for review and teams (0.8.0)
+
+Plan 2b-4 of the kirby-api lift. Built on the branch `lift/2b4-rules` (head `d1dc4b7`): not reviewed as a
+whole, merged, pushed or published. Still no kirby-cost import (`tests/test_independence.py`).
+
+- **`tiers`.** `effective_character(definition, instance)` merges a campaign's instance over its base, the
+  same shape as `effective_team`: `CHARACTER_OVERRIDES` (`character_name`, `background`, `personality`,
+  `quote`, `tactics`, `appearance`, `notes`) win when stated, None inherits, `""` is honoured; then
+  `CHARACTER_STATE` (`current_state`, `current_location`, `status_notes`, `is_active`). No instance answers
+  the definition with state None. The current vitals are not character state.
+- **`pending`.** Who may act on a version, each taking `is_gm`, `actor_sub` and `submitted_by_sub`:
+  `may_approve` and `may_reject` refuse the actor who submitted the version whether or not they hold GM,
+  then allow a GM; `may_rebase_draft` and `may_read_version` allow the submitter or a GM.
+- **`roster.may_submit_version(*, status)`.** Only an ACTIVE character takes a new version or a re-aimed
+  draft.
+- **`versions.xp_available(*, published_cost, awarded, forfeited)`.** The XP an instance has to spend now:
+  awarded, less the published version's xp_cost, less what regressions forfeited. `check_xp` uses the same
+  statement, so the check and the figure agree.
+- **`bible.binds(*, is_npc)`.** House rules bind a player character, not a GM's NPC. Nothing calls it yet:
+  binding house rules to a version waits for a decision about the campaign's gear economy (kirby tracker,
+  "Plan 2b-4").
+- **`team.TeamType`** (`HERO`, `VILLAIN`, `AGENCY`, `NEUTRAL`, `OTHER`) replaces the `TEAM_TYPES` tuple;
+  `Team.team_type` is a required `TeamType` (breaking: a bare string is refused).
+- **`campaign_log`.** `GmAct.ADD_TEAM` and `TeamAdded(instance_id, team_def_id)`, beside `InstanceAdded`, so
+  an AI GM's team add can wait for a person; `DraftRebased(instance_id, version_number, from_base_version,
+  to_base_version, xp_cost)`, a record with no act, for a draft re-aimed at the base its instance reads now.
 
 The CHANGELOG has each signature.
 
