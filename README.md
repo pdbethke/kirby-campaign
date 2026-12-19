@@ -267,6 +267,24 @@ whole, merged, pushed or published. Still no kirby-cost import (`tests/test_inde
 
 The CHANGELOG has each signature.
 
+## Fights: seating, matchmaking, who may do what (0.9.0)
+
+Plan 3 (fights) of the kirby-api lift, Task 6, on the branch `lift/3-fights`: not merged, pushed or
+published. The rules the old fight routes held, pure; the campaign service calls them.
+
+- **`seating.check(seats) -> tuple[Refusal, ...]`.** Every refusal a seating earns, each naming its
+  combatants: a player character seated to anything but its player (player agency), and the two squad
+  limits (a player in a squad; a model-seated squad member in a fight with a player). The squad limits are a
+  capability limit of the harness, not a game rule (Q9), and lift when the gap behind them closes. `Seat`
+  and kirby-campaign's own `Controller` (`PLAYER`, `GM`, `MODEL`, `EV`).
+- **`matchmaking.pick(pool, *, count, rng, bands, fewest, most)` and `matchmaking.by_names(pool, *, names,
+  fewest, most)`.** Point parity over a pool of `Candidate`s the caller built: a random anchor, the band
+  widened band by band until enough fit, or `RosterUnavailable`. Bands and bounds are stated on every call.
+- **`fights.may_declare`, `fights.may_watch`, `fights.may_read_decisions`.** Who may declare for a
+  player's combatant (its player, or the GM; operators count as the GM), who may watch (Q10: a story
+  campaign's GM, operators and active members; a fight campaign's, whoever `may_fight_in` admits), and who
+  may read the seats' decisions (Q7: the GM and operators).
+
 ## A note on content
 
 The **shape** here is publishable. The **teams** are not.

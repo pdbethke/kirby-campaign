@@ -12,6 +12,11 @@ reverse would make resolving an attack depend on knowing what a campaign
 is, dragging rosters, narrative prose and eventually tenancy behind every
 roll. ``tests/test_independence.py`` is what keeps that true.
 """
+# The three fight modules are exported as modules too: their generic names (``seating.check``,
+# ``seating.Refusal``, ``matchmaking.pick``, ``matchmaking.by_names``, ``matchmaking.Candidate``,
+# ``matchmaking.Roster``) read only beside their module, and two of them would collide here
+# (``conflicts`` has its own ``Candidate`` protocol; kirby-combat has its own ``Roster``).
+from kirby_campaign import fights, matchmaking, seating
 from kirby_campaign.acl import (
     LIMITED_FIELDS,
     SHAREABLE,
@@ -110,6 +115,7 @@ from kirby_campaign.documents import (
     normalise_tag,
     reading_tier,
 )
+from kirby_campaign.fights import may_declare, may_read_decisions, may_watch
 from kirby_campaign.history import (
     CONDITION_KINDS,
     HISTORY_OUTCOMES,
@@ -172,6 +178,7 @@ from kirby_campaign.knowledge import (
     KnowledgeSource,
     knowledge_of,
 )
+from kirby_campaign.matchmaking import RosterUnavailable
 from kirby_campaign.membership import Membership
 from kirby_campaign.organisation import (
     ENTITY_KINDS,
@@ -219,6 +226,13 @@ from kirby_campaign.roster import (
     may_submit_version,
 )
 from kirby_campaign.rulings import RulingRecord, rulings_in_fight
+from kirby_campaign.seating import (
+    Controller,
+    ModelSquadAgainstPlayers,
+    PlayerCharacterSeatedToAModel,
+    PlayerInASquad,
+    Seat,
+)
 from kirby_campaign.sessions import (
     MoveRefused,
     SummaryState,
@@ -379,6 +393,7 @@ __all__ = [
     "Confidence",
     "ConflictKind",
     "Consequences",
+    "Controller",
     "Death",
     "DraftRebased",
     "EncounterHook",
@@ -413,6 +428,7 @@ __all__ = [
     "MemberStatus",
     "Membership",
     "ModeSwitched",
+    "ModelSquadAgainstPlayers",
     "MoveRefused",
     "NameMatch",
     "NewRelation",
@@ -429,6 +445,8 @@ __all__ = [
     "Person",
     "PinRefused",
     "PinRequired",
+    "PlayerCharacterSeatedToAModel",
+    "PlayerInASquad",
     "Polity",
     "PrerequisiteCycle",
     "ProhibitedKind",
@@ -443,9 +461,11 @@ __all__ = [
     "RestoreIsPersons",
     "RosterRefusal",
     "RosterStatus",
+    "RosterUnavailable",
     "RulingRecord",
     "SceneKind",
     "ScheduledEvent",
+    "Seat",
     "SetHead",
     "SettingsArePersons",
     "ShareTier",
@@ -523,18 +543,22 @@ __all__ = [
     "effective_team",
     "evaluate_unlocks",
     "failure_chance",
+    "fights",
     "from_wire",
     "hit_outcome",
     "judge",
     "kind_of",
     "knowledge_of",
     "match_names",
+    "matchmaking",
     "may_approve",
     "may_change_settings",
     "may_create",
+    "may_declare",
     "may_fight_in",
     "may_publish",
     "may_read_by_session",
+    "may_read_decisions",
     "may_read_relationship",
     "may_read_tier",
     "may_read_version",
@@ -543,6 +567,7 @@ __all__ = [
     "may_restore_campaign",
     "may_submit",
     "may_submit_version",
+    "may_watch",
     "may_withdraw",
     "mode_of",
     "needs_person",
@@ -559,6 +584,7 @@ __all__ = [
     "resolve_hit_by_odds",
     "resolve_tier",
     "rulings_in_fight",
+    "seating",
     "select_hit_squad",
     "settle",
     "side_of_team",

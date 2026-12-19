@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.9.0
+
+Plan 3 (fights) of the kirby-api lift, Task 6: the campaign rules the old fight routes and create door
+held, pure. Requires kirby-combat 0.51.0 (the plan's engine; released before this package). No new
+dependency, and nothing imports a seat implementation: `Controller` is this package's own.
+
+### Added
+- `seating`: `Controller` (`PLAYER`, `GM`, `MODEL`, `EV`; the consumer maps its seat layer's controller
+  to it at the seam), `Seat(combatant_id, controller, is_npc, squad)` (frozen, every field stated, squad
+  None is "in no squad"), `Refusal(combatant_ids)` and its three kinds `PlayerCharacterSeatedToAModel`,
+  `PlayerInASquad`, `ModelSquadAgainstPlayers`, and `check(seats) -> tuple[Refusal, ...]`: every refusal
+  that applies in a fixed order (the old door raised only the first), combatant ids sorted. A combatant
+  seated twice is a `ValueError`. The two squad refusals are a capability limit of the harness (Q9),
+  not a game rule.
+- `matchmaking`: `Candidate(base_id, name, total_cost)`, `Roster(base_ids, names, costs, anchor_cost,
+  band_pct)`, `RosterUnavailable`, `pick(pool, *, count, rng, bands, fewest, most)` (the pool ordered by
+  base id, one anchor from `rng`, the band widened in the order stated until `count - 1` others fit) and
+  `by_names(pool, *, names, fewest, most)` (each name matches one candidate whole, case-insensitive; band
+  `round(100 * spread / anchor)`). Bands and bounds are required; the harness's 10/20/35 and 3..10 are
+  the caller's to state.
+- `fights`: `may_declare(*, is_gm, is_operator, actor_sub, player_sub, controller)`,
+  `may_watch(*, purpose, is_gm, is_operator, membership_active)` (Q10; a fight campaign's answer is
+  `may_fight_in`'s) and `may_read_decisions(*, is_gm, is_operator)` (Q7). Operators count as the GM.
+
 ## 0.8.0
 
 Plan 2b-4 of the kirby-api lift: the pure rules the characters and teams services call. No new
