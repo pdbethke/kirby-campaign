@@ -1,9 +1,9 @@
 # Changelog
 
-## 0.9.0
+## 0.9.0 — unreleased (built 2026-12-19, branch `lift/3-fights`)
 
-Plan 3 (fights) of the kirby-api lift, Task 6: the campaign rules the old fight routes and create door
-held, pure. Requires kirby-combat 0.51.0 (the plan's engine; released before this package). No new
+Plan 3 (fights) of the kirby-api lift, Tasks 6 and 8: the campaign rules the old fight routes and create door
+held, pure, and a campaign's part of a fight's terms. Requires kirby-combat 0.51.0 (the plan's engine; released before this package). No new
 dependency, and nothing imports a seat implementation: `Controller` is this package's own.
 
 ### Added
@@ -29,6 +29,13 @@ dependency, and nothing imports a seat implementation: `Controller` is this pack
   `fight_terms_set`, version 1): a campaign's part of a fight's terms, both stated whole, AT_ONCE (a fight
   pins its terms at create), act `SET_FIGHT_TERMS`. The two types are kirby-combat's `GearEconomy` and
   `Doubling` (kirby-cost's own classes, on kirby-combat 0.51.0's import surface); no new dependency.
+
+### Tests
+- `tests/test_pure_code.py` (Peter, 2026-12-19: "add the purity guard now"): parses every tracked module of
+  `kirby_campaign/` with `ast` and fails, naming file and line, on a database, web or network library, on
+  kirby-ai or any service or gateway package, on any import outside the standard library, this package and
+  its two dependencies, and on reading the environment, a file or running a process. Modelled on kirby-cost's guard of the same name. Aliased or non-literal dynamic imports
+  are beyond a static check.
 
 ## 0.8.0
 

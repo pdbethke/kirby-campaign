@@ -43,6 +43,11 @@ never happen: if the engine imported this package, resolving an attack would
 depend on knowing what a campaign is, dragging rosters and narrative prose
 behind every roll. `tests/test_independence.py` asserts both halves.
 
+It is also **pure code**: `tests/test_pure_code.py` (0.9.0) fails, naming file and line, on any database,
+web or network import, on kirby-ai or a service or gateway package, and on any import outside the standard
+library, this package, kirby-combat and kirby-world, and on reading the environment, a file or running a
+process. Rows live in the service that stores them.
+
 ## Two tiers
 
 A library **definition** is the authored or sourcebook canon; a campaign
@@ -269,7 +274,7 @@ The CHANGELOG has each signature.
 
 ## Fights: seating, matchmaking, who may do what (0.9.0)
 
-Plan 3 (fights) of the kirby-api lift, Task 6, on the branch `lift/3-fights`: not merged, pushed or
+Plan 3 (fights) of the kirby-api lift, Tasks 6 and 8, on the branch `lift/3-fights`: not merged, pushed or
 published. The rules the old fight routes held, pure; the campaign service calls them.
 
 - **`seating.check(seats) -> tuple[Refusal, ...]`.** Every refusal a seating earns, each naming its
@@ -285,6 +290,10 @@ published. The rules the old fight routes held, pure; the campaign service calls
   and only for a player's combatant; operators count as the GM, who may watch (Q10: a story
   campaign's GM, operators and active members; a fight campaign's, whoever `may_fight_in` admits), and who
   may read the seats' decisions (Q7: the GM and operators).
+- **`GmAct.SET_FIGHT_TERMS` and `FightTermsSet(gear_economy, doubling)`.** A campaign's part of every fight's
+  terms (its gear economy and the GM's doubling ruling, plan 3 Q5), stated whole and logged as a GM act an
+  AI GM's policy can hold for a person. The two types are kirby-combat's re-exports of kirby-cost's
+  `GearEconomy` and `Doubling`, so this package gains no dependency.
 
 ## A note on content
 
