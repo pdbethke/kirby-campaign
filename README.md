@@ -280,8 +280,10 @@ published. The rules the old fight routes held, pure; the campaign service calls
 - **`seating.check(seats) -> tuple[Refusal, ...]`.** Every refusal a seating earns, each naming its
   combatants: a player character seated to anything but its player (player agency), and the two squad
   limits (a player in a squad; a model-seated squad member in a fight with a player). The squad limits are a
-  capability limit of the harness, not a game rule (Q9), and lift when the gap behind them closes. `Seat`
-  and kirby-campaign's own `Controller` (`PLAYER`, `GM`, `MODEL`, `EV`).
+  capability limit of the harness, not a game rule (Q9), and lift when the gap behind them closes. A
+  campaign instance that is not active (`InstanceInactive`) or is retired (`InstanceRetired`) is refused a
+  seat (plan 3b). `Seat` (its `instance` is the instance's `InstanceStanding`, or None for a base with no
+  instance) and kirby-campaign's own `Controller` (`PLAYER`, `GM`, `MODEL`, `EV`).
 - **`matchmaking.pick(pool, *, count, rng, bands, fewest, most)` and `matchmaking.by_names(pool, *, names,
   fewest, most)`.** Point parity over a pool of `Candidate`s the caller built: a random anchor, the band
   widened band by band until enough fit, or `RosterUnavailable`. Bands and bounds are stated on every call.
@@ -290,6 +292,8 @@ published. The rules the old fight routes held, pure; the campaign service calls
   and only for a player's combatant; operators count as the GM, who may watch (Q10: a story
   campaign's GM, operators and active members; a fight campaign's, whoever `may_fight_in` admits), and who
   may read the seats' decisions (Q7: the GM and operators).
+- **`fights.may_advance`, `fights.may_read_orders`** (plan 3b). Who may step or run a fight (its creator, the
+  GM, an operator) and who may read its standing orders (the GM and operators: orders are decisions).
 - **`GmAct.SET_FIGHT_TERMS` and `FightTermsSet(gear_economy, doubling)`.** A campaign's part of every fight's
   terms (its gear economy and the GM's doubling ruling, plan 3 Q5), stated whole and logged as a GM act an
   AI GM's policy can hold for a person. The two types are kirby-combat's re-exports of kirby-cost's

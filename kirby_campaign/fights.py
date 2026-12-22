@@ -1,5 +1,6 @@
-"""Who may do what in a fight: declare for a combatant, watch, read the seats' decisions (plan 3
-Task 6; lifted from the old fight routes' guards, Q7 and Q10).
+"""Who may do what in a fight: declare for a combatant, watch, advance it, read the seats'
+decisions and the standing orders (plan 3 Task 6, lifted from the old fight routes' guards, Q7
+and Q10; plan 3b items 12 and 30, Peter 2026-12-22).
 
 PURE: the caller states each fact (whether the actor holds GM in the fight's campaign, whether
 they are an operator of its org, the identity provider's subject for the actor and for the
@@ -85,4 +86,33 @@ def may_read_decisions(*, is_gm: bool, is_operator: bool) -> bool:
     is a metagaming question not yet decided; opening it later is a widening, never a leak to take
     back."""
     require_bool("may_read_decisions", is_gm=is_gm, is_operator=is_operator)
+    return is_gm or is_operator
+
+
+def may_advance(*, is_gm: bool, is_operator: bool, actor_sub: str, creator_sub: str) -> bool:
+    """May ``actor_sub`` advance a fight (step it a Phase, or run it)? The fight's creator, the
+    campaign's GM, or an operator (anywhere, as in ``campaign_roles.may_fight_in``).
+
+    Why the creator: plan 3 Task 10's D3 lets an active member (or anyone in the org, in the Arena)
+    create a fight, and a creator who could not advance it would hold a dead fight. ``creator_sub``
+    is the identity provider's subject the caller stored when the fight was created; it is never
+    inferred from a participant (a creator need not be seated in their own fight).
+
+    Whether the creator still belongs to the campaign is not asked here: org tenancy, and whether
+    the actor may see the fight at all, is the caller's check before this one.
+    """
+    require_bool("may_advance", is_gm=is_gm, is_operator=is_operator)
+    require_text("may_advance", actor_sub=actor_sub, creator_sub=creator_sub)
+    return is_gm or is_operator or actor_sub == creator_sub
+
+
+def may_read_orders(*, is_gm: bool, is_operator: bool) -> bool:
+    """May this person read a fight's standing orders? The campaign's GM and operators (Peter
+    2026-12-22): standing orders are decisions, so the metagaming rule that keeps the seats'
+    decisions from players (``may_read_decisions``, Q7) keeps an opponent's orders from them too.
+
+    Deliberately its own statement, not a call to ``may_read_decisions``: the two agree today, and
+    opening one to players later must not silently open the other.
+    """
+    require_bool("may_read_orders", is_gm=is_gm, is_operator=is_operator)
     return is_gm or is_operator

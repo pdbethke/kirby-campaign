@@ -116,7 +116,14 @@ from kirby_campaign.documents import (
     normalise_tag,
     reading_tier,
 )
-from kirby_campaign.fights import DeclareRefusal, declare_refusal, may_read_decisions, may_watch
+from kirby_campaign.fights import (
+    DeclareRefusal,
+    declare_refusal,
+    may_advance,
+    may_read_decisions,
+    may_read_orders,
+    may_watch,
+)
 from kirby_campaign.history import (
     CONDITION_KINDS,
     HISTORY_OUTCOMES,
@@ -229,6 +236,9 @@ from kirby_campaign.roster import (
 from kirby_campaign.rulings import RulingRecord, rulings_in_fight
 from kirby_campaign.seating import (
     Controller,
+    InstanceInactive,
+    InstanceRetired,
+    InstanceStanding,
     ModelSquadAgainstPlayers,
     PlayerCharacterSeatedToAModel,
     PlayerInASquad,
@@ -415,7 +425,10 @@ __all__ = [
     "HouseRules",
     "InheritanceMode",
     "InstanceAdded",
+    "InstanceInactive",
     "InstancePin",
+    "InstanceRetired",
+    "InstanceStanding",
     "InstancesUnpinned",
     "ItemKind",
     "Join",
@@ -555,6 +568,7 @@ __all__ = [
     "knowledge_of",
     "match_names",
     "matchmaking",
+    "may_advance",
     "may_approve",
     "may_change_settings",
     "may_create",
@@ -562,6 +576,7 @@ __all__ = [
     "may_publish",
     "may_read_by_session",
     "may_read_decisions",
+    "may_read_orders",
     "may_read_relationship",
     "may_read_tier",
     "may_read_version",

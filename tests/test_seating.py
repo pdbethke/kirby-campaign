@@ -1,10 +1,12 @@
 """Who may be seated how (plan 3 Task 6; ported from the parked kirby-api's fight create door).
 
-Three refusals, each naming the combatants it is about, and every one that applies is returned:
+Five refusals, each naming the combatants it is about, and every one that applies is returned:
 
 * a player character seated to anything but its player (player agency);
 * a player in a squad (Q9: a capability limit of the harness, not a game rule);
-* a model-seated squad member in a fight with a player (Q9, the same kind of limit).
+* a model-seated squad member in a fight with a player (Q9, the same kind of limit);
+* a campaign instance that is not active, and one that is retired (plan 3b item 13, Peter
+  2026-12-22; kirby-api checked neither).
 
 Ported from ``tests/combat/test_routes.py`` (the two player-agency tests) and
 ``tests/combat/test_squads_are_stored.py`` (the three squad tests). Those ran through the create
@@ -15,8 +17,12 @@ from __future__ import annotations
 import pytest
 
 from kirby_campaign import seating
+from kirby_campaign.roster import RosterStatus
 from kirby_campaign.seating import (
     Controller,
+    InstanceInactive,
+    InstanceRetired,
+    InstanceStanding,
     ModelSquadAgainstPlayers,
     PlayerCharacterSeatedToAModel,
     PlayerInASquad,
@@ -24,10 +30,14 @@ from kirby_campaign.seating import (
     Seat,
 )
 
+#: An instance in good standing: active, on the roster as ACTIVE.
+IN_PLAY = InstanceStanding(is_active=True, roster_status=RosterStatus.ACTIVE)
+
 
 def seat(combatant_id: str, controller: Controller, *, is_npc: bool = True,
-         squad: str | None = None) -> Seat:
-    return Seat(combatant_id=combatant_id, controller=controller, is_npc=is_npc, squad=squad)
+         squad: str | None = None, instance: InstanceStanding | None = IN_PLAY) -> Seat:
+    return Seat(combatant_id=combatant_id, controller=controller, is_npc=is_npc, squad=squad,
+                instance=instance)
 
 
 def test_the_controller_vocabulary_is_the_four_seats():
@@ -131,10 +141,12 @@ def test_every_refusal_that_applies_is_returned_not_just_the_first():
     {"is_npc": 1},
     {"squad": ""},
     {"squad": 7},
+    {"instance": True},
+    {"instance": "active"},
 ])
 def test_a_seat_refuses_a_value_of_the_wrong_kind(over):
     args = {"combatant_id": "ravel", "controller": Controller.PLAYER, "is_npc": False,
-            "squad": None}
+            "squad": None, "instance": IN_PLAY}
     args.update(over)
     with pytest.raises(ValueError):
         Seat(**args)
@@ -143,6 +155,9 @@ def test_a_seat_refuses_a_value_of_the_wrong_kind(over):
 def test_a_seat_states_every_field():
     with pytest.raises(TypeError):
         Seat(combatant_id="ravel", controller=Controller.PLAYER, is_npc=False)  # type: ignore[call-arg]
+    with pytest.raises(TypeError):
+        Seat(combatant_id="ravel", controller=Controller.PLAYER, is_npc=False,  # type: ignore[call-arg]
+             squad=None)
 
 
 def test_a_combatant_seated_twice_is_refused():
@@ -153,3 +168,67 @@ def test_a_combatant_seated_twice_is_refused():
 def test_check_takes_seats_only():
     with pytest.raises(ValueError):
         seating.check([("ravel", "model")])  # type: ignore[list-item]
+
+
+# ------------------------------------------------------------------ the instance's standing (item 13)
+def test_a_base_with_no_campaign_instance_has_no_standing_to_refuse():
+    """A codex base seated with no instance (a fight campaign's fighter) states ``instance`` None:
+    there is no campaign instance whose standing could refuse it."""
+    assert seating.check([seat("bokor", Controller.MODEL, instance=None),
+                          seat("ravel", Controller.EV)]) == ()
+
+
+def test_an_inactive_instance_is_refused_a_seat_naming_it():
+    away = InstanceStanding(is_active=False, roster_status=RosterStatus.ACTIVE)
+    [refused] = seating.check([seat("bokor", Controller.MODEL, instance=away),
+                               seat("ravel", Controller.EV)])
+    assert isinstance(refused, InstanceInactive)
+    assert isinstance(refused, Refusal)
+    assert refused.combatant_ids == ("bokor",)
+    assert "bokor" in str(refused) and "ravel" not in str(refused)
+    assert "not active" in str(refused)
+
+
+def test_a_retired_instance_is_refused_a_seat_naming_it():
+    retired = InstanceStanding(is_active=True, roster_status=RosterStatus.RETIRED)
+    [refused] = seating.check([seat("ravel", Controller.PLAYER, is_npc=False, instance=retired),
+                               seat("bokor", Controller.MODEL)])
+    assert isinstance(refused, InstanceRetired)
+    assert refused.combatant_ids == ("ravel",)
+    assert "retired" in str(refused)
+
+
+@pytest.mark.parametrize("status", [RosterStatus.ACTIVE, RosterStatus.BENCHED, RosterStatus.DEAD])
+def test_only_retired_is_refused_by_roster_status(status):
+    """Peter's 2026-12-22 answer names inactive and retired; benched and dead are not decided, so
+    this rule does not refuse them (a widening of the refusal is a decision, not a guess)."""
+    standing = InstanceStanding(is_active=True, roster_status=status)
+    assert seating.check([seat("ravel", Controller.EV, instance=standing)]) == ()
+
+
+def test_an_inactive_retired_instance_earns_both_refusals_after_the_others():
+    """Every refusal that applies, the two standing refusals last, inactive then retired."""
+    gone = InstanceStanding(is_active=False, roster_status=RosterStatus.RETIRED)
+    refusals = seating.check([
+        seat("ravel", Controller.MODEL, is_npc=False, instance=gone),
+        seat("power-lad", Controller.EV, instance=gone),
+    ])
+    assert [type(r) for r in refusals] == [PlayerCharacterSeatedToAModel, InstanceInactive,
+                                           InstanceRetired]
+    assert refusals[1].combatant_ids == ("power-lad", "ravel")
+    assert refusals[2].combatant_ids == ("power-lad", "ravel")
+
+
+@pytest.mark.parametrize("over", [
+    {"is_active": None}, {"is_active": 1}, {"roster_status": "retired"}, {"roster_status": None},
+])
+def test_an_instance_standing_refuses_a_value_of_the_wrong_kind(over):
+    args = {"is_active": True, "roster_status": RosterStatus.ACTIVE}
+    args.update(over)
+    with pytest.raises(ValueError):
+        InstanceStanding(**args)
+
+
+def test_an_instance_standing_states_every_field():
+    with pytest.raises(TypeError):
+        InstanceStanding(is_active=True)  # type: ignore[call-arg]

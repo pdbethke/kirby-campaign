@@ -30,6 +30,23 @@ dependency, and nothing imports a seat implementation: `Controller` is this pack
   pins its terms at create), act `SET_FIGHT_TERMS`. The two types are kirby-combat's `GearEconomy` and
   `Doubling` (kirby-cost's own classes, on kirby-combat 0.51.0's import surface); no new dependency.
 
+### Added (plan 3b, Task 2: items 12, 13, 30; Peter 2026-12-22)
+- `fights.may_advance(*, is_gm, is_operator, actor_sub, creator_sub) -> bool`: the fight's creator, the
+  campaign's GM, or an operator (anywhere, as in `may_fight_in`) may step or run a fight. Plan 3 Task 10's D3
+  lets members create, and a creator who could not advance would hold a dead fight. `creator_sub` is the
+  subject the caller stored at create; never inferred from a participant.
+- `fights.may_read_orders(*, is_gm, is_operator) -> bool`: standing orders are GM-only (operators count as the
+  GM). Orders are decisions, so the metagaming rule of `may_read_decisions` (Q7) holds for them; kept as its
+  own statement so opening one cannot silently open the other (a test names any drift).
+- `seating.InstanceStanding(is_active, roster_status)` and two refusals named for their reason,
+  `InstanceInactive` and `InstanceRetired`, returned by `check` after the other three (an instance both
+  inactive and retired earns both). Only those two: benched and dead are not decided and are not refused.
+
+### Changed (plan 3b, Task 2)
+- `seating.Seat` gains a required field `instance: InstanceStanding | None` (None is "a base seated with no
+  campaign instance", a fight campaign's fighter). Day 0: no default, so every caller states it; the campaign
+  service's `fights.create` and random fights must pass it (plan 3b Task 5).
+
 ### Tests
 - `tests/test_pure_code.py` (Peter, 2026-12-19: "add the purity guard now"): parses every tracked module of
   `kirby_campaign/` with `ast` and fails, naming file and line, on a database, web or network library, on

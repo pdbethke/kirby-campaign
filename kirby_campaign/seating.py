@@ -5,6 +5,11 @@ Two kinds of rule live here, and the difference matters:
 
 * **Player agency** (``PlayerCharacterSeatedToAModel``) is a campaign rule: a player character is
   played by its player, and no seat answers for one.
+* **The instance's standing** (``InstanceInactive``, ``InstanceRetired``) is a campaign rule too
+  (plan 3b item 13, Peter 2026-12-22): a campaign instance that is not active, or is retired from
+  the roster, is not seated. kirby-api checked neither. Only those two are refused: whether a
+  benched or a dead character may be seated is not decided, and refusing them is a widening that
+  waits for that decision.
 * **The squad limits** (``PlayerInASquad``, ``ModelSquadAgainstPlayers``) are NOT game rules
   (plan 3, Q9). They are a capability limit of the fight harness: a squad leader is asked for
   orders at the top of their Phase, a player's seat has no way to be asked for orders yet, and a
@@ -23,6 +28,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from kirby_campaign._checks import require_bool, require_text
+from kirby_campaign.roster import RosterStatus
 
 
 class Controller(Enum):
@@ -47,14 +53,32 @@ MODEL_SEATED = frozenset({Controller.MODEL, Controller.GM})
 
 
 @dataclass(frozen=True)
+class InstanceStanding:
+    """Where a campaign instance stands, as its row says: ``is_active`` (the instance's own flag)
+    and its ``roster_status``. Both stated; neither is guessed from the other."""
+
+    is_active: bool
+    roster_status: RosterStatus
+
+    def __post_init__(self) -> None:
+        require_bool("InstanceStanding", is_active=self.is_active)
+        if not isinstance(self.roster_status, RosterStatus):
+            raise ValueError(f"InstanceStanding: roster_status {self.roster_status!r} is not a "  # noqa: TRY004
+                             "RosterStatus")
+
+
+@dataclass(frozen=True)
 class Seat:
     """One combatant as the fight would seat it. Every field is stated: ``squad`` None is "in no
-    squad", a meaning and not a default; ``is_npc`` is the character's, never guessed."""
+    squad", a meaning and not a default; ``is_npc`` is the character's, never guessed;
+    ``instance`` is the campaign instance's standing, and None is "a base seated with no campaign
+    instance" (a fight campaign's fighter), again a meaning."""
 
     combatant_id: str
     controller: Controller
     is_npc: bool
     squad: str | None
+    instance: InstanceStanding | None
 
     def __post_init__(self) -> None:
         require_text("Seat", combatant_id=self.combatant_id)
@@ -63,6 +87,9 @@ class Seat:
         require_bool("Seat", is_npc=self.is_npc)
         if self.squad is not None:
             require_text("Seat", squad=self.squad)
+        if self.instance is not None and not isinstance(self.instance, InstanceStanding):
+            raise ValueError(f"Seat: instance {self.instance!r} is not an InstanceStanding or "
+                             "None")
 
 
 @dataclass(frozen=True)
@@ -110,9 +137,30 @@ class ModelSquadAgainstPlayers(Refusal):
                 f"fight with a player, seat these in no squad or as ev: {list(self.combatant_ids)}")
 
 
+@dataclass(frozen=True)
+class InstanceInactive(Refusal):
+    """A campaign instance whose ``is_active`` is false. Named for its reason, apart from
+    ``InstanceRetired``, so a caller can say which (plan 3b item 13)."""
+
+    def __str__(self) -> str:
+        return ("a campaign instance that is not active may not be seated in a fight: "
+                f"{list(self.combatant_ids)}")
+
+
+@dataclass(frozen=True)
+class InstanceRetired(Refusal):
+    """A campaign instance retired from the roster (``RosterStatus.RETIRED``). The roster status
+    is the GM's or the owner's to change back; a retired character is brought back first."""
+
+    def __str__(self) -> str:
+        return ("a retired campaign instance may not be seated in a fight; bring it back to the "
+                f"roster first: {list(self.combatant_ids)}")
+
+
 def check(seats: Sequence[Seat]) -> tuple[Refusal, ...]:
     """Every refusal ``seats`` earns, in a fixed order (player agency, player in a squad, model
-    squad against players); ``()`` is a seating the fight may take. A combatant seated twice, or
+    squad against players, instance not active, instance retired); ``()`` is a seating the fight
+    may take. A combatant seated twice, or
     anything but a ``Seat``, is bad input (``ValueError``), not a refusal."""
     seats = tuple(seats)
     seen: set[str] = set()
@@ -137,4 +185,13 @@ def check(seats: Sequence[Seat]) -> tuple[Refusal, ...]:
         models = sorted(s.combatant_id for s in in_squads if s.controller in MODEL_SEATED)
         if models:
             refusals.append(ModelSquadAgainstPlayers(tuple(models)))
+
+    instanced = [s for s in seats if s.instance is not None]
+    inactive = sorted(s.combatant_id for s in instanced if not s.instance.is_active)
+    if inactive:
+        refusals.append(InstanceInactive(tuple(inactive)))
+    retired = sorted(s.combatant_id for s in instanced
+                     if s.instance.roster_status is RosterStatus.RETIRED)
+    if retired:
+        refusals.append(InstanceRetired(tuple(retired)))
     return tuple(refusals)
