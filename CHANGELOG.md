@@ -50,6 +50,12 @@ dependency, and nothing imports a seat implementation: `Controller` is this pack
   campaign instance", a fight campaign's fighter). Day 0: no default, so every caller states it; the campaign
   service's `fights.create` and random fights must pass it (plan 3b Task 5).
 
+### Changed (plan 3b, Task 5a: item 6, widened to None)
+- `roster.check_rosterable(base_owner_sub=...)` and `pending.may_submit(owner_sub=...)` take `str | None`.
+  None is the codex's grantee view, "owned outside your org" (kirby-codex-api withholds a granted base's
+  owner): a GM may add the base or submit a version of it; nobody else is ever its owner, so a player is
+  refused (`NOT_THE_OWNER`, `False`). None is never compared as a sub. A blank string is still a `ValueError`.
+
 ### Tests
 - `tests/test_pure_code.py` (Peter, 2026-12-19: "add the purity guard now"): parses every tracked module of
   `kirby_campaign/` with `ast` and fails, naming file and line, on a database, web or network library, on

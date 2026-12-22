@@ -122,6 +122,17 @@ def test_may_submit(is_gm, role, actor, owner, expected):
     assert may_submit(is_gm=is_gm, member_role=role, actor_sub=actor, owner_sub=owner) is expected
 
 
+@pytest.mark.parametrize("is_gm, role, expected", [
+    (True, None, True), (True, CampaignRole.GM, True),
+    (False, CampaignRole.PLAYER, False), (False, CampaignRole.SPECTATOR, False),
+    (False, None, False),
+])
+def test_may_submit_a_character_owned_outside_the_org(is_gm, role, expected):
+    """Plan 3b item 6: ``owner_sub`` None is the codex withholding the owner from a grantee
+    ("owned outside your org"): a GM may submit, a player is never its owner."""
+    assert may_submit(is_gm=is_gm, member_role=role, actor_sub="a", owner_sub=None) is expected
+
+
 def test_may_submit_refuses_bad_input():
     with pytest.raises(ValueError):
         may_submit(is_gm=False, member_role="player", actor_sub="a", owner_sub="a")  # type: ignore[arg-type]
@@ -129,6 +140,9 @@ def test_may_submit_refuses_bad_input():
         may_submit(is_gm=False, member_role=None, actor_sub="", owner_sub="a")
     with pytest.raises(ValueError):
         may_submit(is_gm=1, member_role=None, actor_sub="a", owner_sub="a")  # type: ignore[arg-type]
+    for owner in ("", "  ", 7):
+        with pytest.raises(ValueError):
+            may_submit(is_gm=True, member_role=None, actor_sub="a", owner_sub=owner)  # type: ignore[arg-type]
 
 
 def test_campaign_role_vocabulary():

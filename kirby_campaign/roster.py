@@ -75,12 +75,18 @@ def check_may_add(*, is_gm: bool, member_role: CampaignRole | None) -> None:
         raise NotRosterable(RosterRefusal.NOT_A_PLAYER)
 
 
-def check_rosterable(*, base_owner_sub: str, actor_sub: str, is_gm: bool,
+def check_rosterable(*, base_owner_sub: str | None, actor_sub: str, is_gm: bool,
                      member_role: CampaignRole | None, already_in_campaign: bool) -> None:
     """Whether ``actor_sub`` may add the base ``base_owner_sub`` owns. ``member_role`` is None for
     no active membership. Who may is asked before the duplicate, so a caller who may not add
     learns nothing of what the campaign holds. Raises ``NotRosterable``; bad input is a plain
-    ``ValueError``."""
+    ``ValueError``.
+
+    ``base_owner_sub`` None means OWNED OUTSIDE YOUR ORG (plan 3b item 6): the codex withholds the
+    owner of a base another org granted. It is a stated meaning, not a missing value: a GM may add
+    the base, and nobody else is ever its owner, so a player is refused ``NOT_THE_OWNER``. It is
+    never compared as a sub (a None owner must not match anything) and never replaced by one. A
+    blank string is still bad input."""
     if not isinstance(is_gm, bool):
         raise ValueError(f"check_rosterable: is_gm {is_gm!r} is not a bool")  # noqa: TRY004
     if not isinstance(already_in_campaign, bool):
@@ -89,9 +95,11 @@ def check_rosterable(*, base_owner_sub: str, actor_sub: str, is_gm: bool,
     if member_role is not None and not isinstance(member_role, CampaignRole):
         raise ValueError(
             f"check_rosterable: member_role {member_role!r} is not a CampaignRole or None")
-    require_text("check_rosterable", base_owner_sub=base_owner_sub, actor_sub=actor_sub)
+    require_text("check_rosterable", actor_sub=actor_sub)
+    if base_owner_sub is not None:
+        require_text("check_rosterable", base_owner_sub=base_owner_sub)
     check_may_add(is_gm=is_gm, member_role=member_role)
-    if not is_gm and actor_sub != base_owner_sub:
+    if not is_gm and (base_owner_sub is None or actor_sub != base_owner_sub):
         raise NotRosterable(RosterRefusal.NOT_THE_OWNER)
     if already_in_campaign:
         raise NotRosterable(RosterRefusal.ALREADY_IN_CAMPAIGN)

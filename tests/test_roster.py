@@ -63,8 +63,28 @@ def test_who_may_is_asked_before_the_duplicate():
     assert refused.value.reason is RosterRefusal.NOT_A_PLAYER
 
 
+def test_a_base_owned_outside_the_org_is_rosterable_by_a_gm_only():
+    """Plan 3b item 6: the codex withholds a granted base's owner from a grantee (``owner_sub``
+    None, "owned outside your org"). A GM adds it; a player is never its owner, so a player is
+    refused ``NOT_THE_OWNER``, whatever their own sub is."""
+    _check(base_owner_sub=None, actor_sub="gm", is_gm=True, member_role=None)
+    with pytest.raises(NotRosterable) as refused:
+        _check(base_owner_sub=None)
+    assert refused.value.reason is RosterRefusal.NOT_THE_OWNER
+
+
+def test_a_withheld_owner_still_asks_who_may_and_the_duplicate():
+    with pytest.raises(NotRosterable) as refused:
+        _check(base_owner_sub=None, member_role=CampaignRole.SPECTATOR)
+    assert refused.value.reason is RosterRefusal.NOT_A_PLAYER
+    with pytest.raises(NotRosterable) as refused:
+        _check(base_owner_sub=None, actor_sub="gm", is_gm=True, already_in_campaign=True)
+    assert refused.value.reason is RosterRefusal.ALREADY_IN_CAMPAIGN
+
+
 @pytest.mark.parametrize("over", [
     {"is_gm": 1}, {"member_role": "player"}, {"actor_sub": ""}, {"base_owner_sub": " "},
+    {"base_owner_sub": ""}, {"base_owner_sub": 7}, {"actor_sub": None},
     {"already_in_campaign": None},
 ])
 def test_bad_input_is_a_value_error_not_a_refusal(over):

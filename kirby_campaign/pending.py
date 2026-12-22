@@ -106,18 +106,23 @@ def what_unblocks(entry: PendingEntry) -> str:
 
 
 def may_submit(*, is_gm: bool, member_role: CampaignRole | None, actor_sub: str,
-               owner_sub: str) -> bool:
+               owner_sub: str | None) -> bool:
     """Who may submit a version of a character (2a P6): a GM of the campaign, or an ACTIVE
     ``PLAYER`` member whose sub is the character's owner. ``member_role`` is None for no active
-    membership (never a member, or removed): that is nobody."""
+    membership (never a member, or removed): that is nobody.
+
+    ``owner_sub`` None means OWNED OUTSIDE YOUR ORG (plan 3b item 6, the codex's grantee view):
+    only a GM may submit, since no member of this org is the owner. A blank string is bad input."""
     if not isinstance(is_gm, bool):
         raise ValueError(f"may_submit: is_gm {is_gm!r} is not a bool")  # noqa: TRY004
     if member_role is not None and not isinstance(member_role, CampaignRole):
         raise ValueError(f"may_submit: member_role {member_role!r} is not a CampaignRole or None")
-    require_text("may_submit", actor_sub=actor_sub, owner_sub=owner_sub)
+    require_text("may_submit", actor_sub=actor_sub)
+    if owner_sub is not None:
+        require_text("may_submit", owner_sub=owner_sub)
     if is_gm:
         return True
-    return member_role is CampaignRole.PLAYER and actor_sub == owner_sub
+    return member_role is CampaignRole.PLAYER and owner_sub is not None and actor_sub == owner_sub
 
 
 def _gm_not_the_submitter(rule: str, *, is_gm: bool, actor_sub: str,
