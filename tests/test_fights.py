@@ -148,7 +148,8 @@ def test_may_read_decisions_refuses_a_value_of_the_wrong_kind():
 
 # ------------------------------------------------------------------ advance (item 30)
 def advance(**over):
-    args = {"is_gm": False, "is_operator": False, "actor_sub": "peter", "creator_sub": "peter"}
+    args = {"purpose": None, "is_gm": False, "is_operator": False, "membership_active": True,
+            "actor_sub": "peter", "creator_sub": "peter"}
     args.update(over)
     return fights.may_advance(**args)
 
@@ -159,8 +160,21 @@ def test_the_fights_creator_may_advance_it():
     assert advance() is True
 
 
+def test_a_creator_removed_from_a_story_campaign_may_not_advance():
+    """The creator advances only while still admitted (coordinator ruling 2026-12-22): the same
+    admission ``may_fight_in`` checks, so a removed member of a story campaign is refused."""
+    assert advance(membership_active=False) is False
+
+
+def test_the_creators_admission_is_may_fight_ins():
+    for purpose, active in itertools.product([None, *FightPurpose], (False, True)):
+        assert advance(purpose=purpose, membership_active=active) is may_fight_in(
+            purpose=purpose, is_operator=False, is_gm=False, membership_active=active)
+
+
 def test_someone_else_may_not_advance_a_fight_they_did_not_create():
     assert advance(actor_sub="stranger") is False
+    assert advance(actor_sub="stranger", purpose=FightPurpose.ARENA) is False
 
 
 @pytest.mark.parametrize("who", [{"actor_sub": "gm", "is_gm": True},
@@ -168,9 +182,11 @@ def test_someone_else_may_not_advance_a_fight_they_did_not_create():
 def test_the_gm_and_an_operator_advance_anybodys_fight(who):
     """The campaign's GM; and an operator, as in ``may_fight_in`` (an operator anywhere)."""
     assert advance(**who) is True
+    assert advance(membership_active=False, **who) is True
 
 
 @pytest.mark.parametrize("over", [
+    {"purpose": "arena"}, {"membership_active": None},
     {"is_gm": None}, {"is_operator": 1}, {"actor_sub": ""}, {"actor_sub": None},
     {"creator_sub": ""}, {"creator_sub": None}, {"creator_sub": 7},
 ])
@@ -180,26 +196,37 @@ def test_may_advance_refuses_a_value_of_the_wrong_kind(over):
 
 
 # ------------------------------------------------------------------ standing orders (item 12)
-@pytest.mark.parametrize("is_gm,is_operator,expected", [
-    (True, False, True), (False, True, True), (True, True, True), (False, False, False),
+def orders(**over):
+    args = {"is_gm": False, "is_operator": False, "actor_sub": "peter", "player_sub": "peter"}
+    args.update(over)
+    return fights.may_read_orders(**args)
+
+
+def test_a_player_reads_the_orders_of_a_fighter_they_play():
+    assert orders() is True
+
+
+def test_a_player_may_not_read_an_opponents_orders():
+    """Peter's item 12 (coordinator ruling 2026-12-22): reading an opponent's orders is
+    metagaming, the same rule that keeps the seats' decisions from players (Q7)."""
+    assert orders(player_sub="opponent") is False
+    assert orders(player_sub=None) is False
+
+
+@pytest.mark.parametrize("who", [{"actor_sub": "gm", "is_gm": True},
+                                 {"actor_sub": "ops", "is_operator": True}])
+@pytest.mark.parametrize("player_sub", ["peter", "opponent", None])
+def test_the_gm_and_operators_read_every_fighters_orders(who, player_sub):
+    assert orders(player_sub=player_sub, **who) is True
+
+
+@pytest.mark.parametrize("over", [
+    {"is_gm": None}, {"is_operator": "no"}, {"actor_sub": ""}, {"actor_sub": None},
+    {"player_sub": ""}, {"player_sub": 7},
 ])
-def test_standing_orders_are_read_by_the_gm_and_operators(is_gm, is_operator, expected):
-    """Standing orders are decisions: the same metagaming rule as the seats' picks (Peter
-    2026-12-22). A player or member reading an opponent's orders is refused."""
-    assert fights.may_read_orders(is_gm=is_gm, is_operator=is_operator) is expected
-
-
-def test_the_orders_rule_agrees_with_the_decisions_rule_today():
-    """Two statements on purpose (opening one must not silently open the other); today they agree.
-    If one changes, this names the drift."""
-    for is_gm, is_operator in itertools.product((False, True), repeat=2):
-        assert fights.may_read_orders(is_gm=is_gm, is_operator=is_operator) is \
-            fights.may_read_decisions(is_gm=is_gm, is_operator=is_operator)
-
-
-def test_may_read_orders_refuses_a_value_of_the_wrong_kind():
+def test_may_read_orders_refuses_a_value_of_the_wrong_kind(over):
     with pytest.raises(ValueError):
-        fights.may_read_orders(is_gm=False, is_operator="no")
+        orders(**over)
 
 
 def test_every_argument_is_keyword_only_and_required():
@@ -208,6 +235,7 @@ def test_every_argument_is_keyword_only_and_required():
     with pytest.raises(TypeError):
         fights.may_watch(purpose=None, is_gm=True, is_operator=False)  # type: ignore[call-arg]
     with pytest.raises(TypeError):
-        fights.may_read_orders(True, False)  # type: ignore[misc]
+        fights.may_read_orders(is_gm=True, is_operator=False, actor_sub="peter")  # type: ignore[call-arg]
     with pytest.raises(TypeError):
-        fights.may_advance(is_gm=False, is_operator=False, actor_sub="peter")  # type: ignore[call-arg]
+        fights.may_advance(purpose=None, is_gm=False, is_operator=False,  # type: ignore[call-arg]
+                           actor_sub="peter", creator_sub="peter")

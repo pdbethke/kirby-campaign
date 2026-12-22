@@ -293,7 +293,8 @@ published. The rules the old fight routes held, pure; the campaign service calls
   campaign's GM, operators and active members; a fight campaign's, whoever `may_fight_in` admits), and who
   may read the seats' decisions (Q7: the GM and operators).
 - **`fights.may_advance`, `fights.may_read_orders`** (plan 3b). Who may step or run a fight (its creator, the
-  GM, an operator) and who may read its standing orders (the GM and operators: orders are decisions).
+  GM, an operator; the creator only while still admitted to the campaign) and who may read a fighter's
+  standing orders (the GM and operators, and the fighter's own player: never an opponent's).
 - **`GmAct.SET_FIGHT_TERMS` and `FightTermsSet(gear_economy, doubling)`.** A campaign's part of every fight's
   terms (its gear economy and the GM's doubling ruling, plan 3 Q5), stated whole and logged as a GM act an
   AI GM's policy can hold for a person. The two types are kirby-combat's re-exports of kirby-cost's

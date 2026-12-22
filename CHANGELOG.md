@@ -31,13 +31,16 @@ dependency, and nothing imports a seat implementation: `Controller` is this pack
   `Doubling` (kirby-cost's own classes, on kirby-combat 0.51.0's import surface); no new dependency.
 
 ### Added (plan 3b, Task 2: items 12, 13, 30; Peter 2026-12-22)
-- `fights.may_advance(*, is_gm, is_operator, actor_sub, creator_sub) -> bool`: the fight's creator, the
-  campaign's GM, or an operator (anywhere, as in `may_fight_in`) may step or run a fight. Plan 3 Task 10's D3
-  lets members create, and a creator who could not advance would hold a dead fight. `creator_sub` is the
+- `fights.may_advance(*, purpose, is_gm, is_operator, membership_active, actor_sub, creator_sub) -> bool`:
+  the campaign's GM or an operator (anywhere, as in `may_fight_in`), or the fight's creator while still
+  admitted to the campaign (the admission is `may_fight_in`'s, asked of the actor's facts), may step or run a
+  fight. Plan 3 Task 10's D3 lets members create, and a creator who could not advance would hold a dead fight;
+  a creator removed from a story campaign is refused (coordinator ruling 2026-12-22). `creator_sub` is the
   subject the caller stored at create; never inferred from a participant.
-- `fights.may_read_orders(*, is_gm, is_operator) -> bool`: standing orders are GM-only (operators count as the
-  GM). Orders are decisions, so the metagaming rule of `may_read_decisions` (Q7) holds for them; kept as its
-  own statement so opening one cannot silently open the other (a test names any drift).
+- `fights.may_read_orders(*, is_gm, is_operator, actor_sub, player_sub) -> bool`: the GM and operators read
+  every fighter's standing orders; a player reads the orders of a fighter they play (`player_sub`, the
+  ownership half of `declare_refusal`). Reading an opponent's orders is refused: metagaming, the reason of
+  `may_read_decisions` (Q7; Peter's item 12, coordinator ruling 2026-12-22).
 - `seating.InstanceStanding(is_active, roster_status)` and two refusals named for their reason,
   `InstanceInactive` and `InstanceRetired`, returned by `check` after the other three (an instance both
   inactive and retired earns both). Only those two: benched and dead are not decided and are not refused.

@@ -89,30 +89,47 @@ def may_read_decisions(*, is_gm: bool, is_operator: bool) -> bool:
     return is_gm or is_operator
 
 
-def may_advance(*, is_gm: bool, is_operator: bool, actor_sub: str, creator_sub: str) -> bool:
-    """May ``actor_sub`` advance a fight (step it a Phase, or run it)? The fight's creator, the
-    campaign's GM, or an operator (anywhere, as in ``campaign_roles.may_fight_in``).
+def may_advance(*, purpose: FightPurpose | None, is_gm: bool, is_operator: bool,
+                membership_active: bool, actor_sub: str, creator_sub: str) -> bool:
+    """May ``actor_sub`` advance a fight (step it a Phase, or run it)? The campaign's GM, an
+    operator (anywhere, as in ``campaign_roles.may_fight_in``), or the fight's creator while they
+    are still admitted to the campaign.
 
     Why the creator: plan 3 Task 10's D3 lets an active member (or anyone in the org, in the Arena)
-    create a fight, and a creator who could not advance it would hold a dead fight. ``creator_sub``
-    is the identity provider's subject the caller stored when the fight was created; it is never
+    create a fight, and a creator who could not advance it would hold a dead fight. Why "still
+    admitted" (coordinator ruling 2026-12-22): a creator removed from a story campaign is refused.
+    The admission is ``may_fight_in``'s own, asked of the actor's facts (``purpose``,
+    ``membership_active``), so who may advance their fight and who may start one cannot drift
+    apart. ``creator_sub`` is the subject the caller stored when the fight was created; it is never
     inferred from a participant (a creator need not be seated in their own fight).
 
-    Whether the creator still belongs to the campaign is not asked here: org tenancy, and whether
-    the actor may see the fight at all, is the caller's check before this one.
+    Org tenancy, and whether the actor may see the fight at all, is the caller's check first.
     """
-    require_bool("may_advance", is_gm=is_gm, is_operator=is_operator)
+    if purpose is not None and not isinstance(purpose, FightPurpose):
+        raise ValueError(f"may_advance: purpose {purpose!r} is not a FightPurpose or None")
+    require_bool("may_advance", is_gm=is_gm, is_operator=is_operator,
+                 membership_active=membership_active)
     require_text("may_advance", actor_sub=actor_sub, creator_sub=creator_sub)
-    return is_gm or is_operator or actor_sub == creator_sub
+    if is_gm or is_operator:
+        return True
+    return actor_sub == creator_sub and may_fight_in(
+        purpose=purpose, is_operator=is_operator, is_gm=is_gm,
+        membership_active=membership_active)
 
 
-def may_read_orders(*, is_gm: bool, is_operator: bool) -> bool:
-    """May this person read a fight's standing orders? The campaign's GM and operators (Peter
-    2026-12-22): standing orders are decisions, so the metagaming rule that keeps the seats'
-    decisions from players (``may_read_decisions``, Q7) keeps an opponent's orders from them too.
+def may_read_orders(*, is_gm: bool, is_operator: bool, actor_sub: str,
+                    player_sub: str | None) -> bool:
+    """May ``actor_sub`` read one fighter's standing orders? The campaign's GM and operators read
+    every fighter's; a player reads the orders of a fighter they play (``player_sub``, the
+    fighter's player, None for a fighter no player was named for: the GM's alone).
 
-    Deliberately its own statement, not a call to ``may_read_decisions``: the two agree today, and
-    opening one to players later must not silently open the other.
+    Reading an OPPONENT's orders is refused (Peter's item 12, coordinator ruling 2026-12-22): it is
+    metagaming, the same reason the seats' decisions are the GM's (``may_read_decisions``, Q7).
+    Who plays a fighter is the ownership half of ``declare_refusal``: a player reads back exactly
+    the orders they may set.
     """
     require_bool("may_read_orders", is_gm=is_gm, is_operator=is_operator)
-    return is_gm or is_operator
+    require_text("may_read_orders", actor_sub=actor_sub)
+    if player_sub is not None:
+        require_text("may_read_orders", player_sub=player_sub)
+    return is_gm or is_operator or (player_sub is not None and actor_sub == player_sub)
