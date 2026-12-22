@@ -56,6 +56,14 @@ dependency, and nothing imports a seat implementation: `Controller` is this pack
   owner): a GM may add the base or submit a version of it; nobody else is ever its owner, so a player is
   refused (`NOT_THE_OWNER`, `False`). None is never compared as a sub. A blank string is still a `ValueError`.
 
+### Added (plan 3b, Task 5b: item 17)
+- `campaign_log.GearListSet(items)` (kind `gear_list_set`, version 1): a money campaign's gear list became
+  `items`, whole. Each item is a JSON object as the campaign service's wire states it (a kirby-arsenal item id,
+  or a GM's own purchase); this package reads nothing inside one, since it may not import kirby-cost. An empty
+  tuple is a list with nothing on it. Act `SET_FIGHT_TERMS` (no new `GmAct`: the economy and its list are the
+  campaign's gear, gated together), AT_ONCE. `to_wire` writes a tuple field as a list and `from_wire` reads a
+  list back as a tuple (a non-list is refused, naming the field).
+
 ### Tests
 - `tests/test_pure_code.py` (Peter, 2026-12-19: "add the purity guard now"): parses every tracked module of
   `kirby_campaign/` with `ast` and fails, naming file and line, on a database, web or network library, on

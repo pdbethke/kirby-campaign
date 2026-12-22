@@ -27,6 +27,7 @@ from kirby_campaign.campaign_log import (
     ChangeWithdrawn,
     DraftRebased,
     FightTermsSet,
+    GearListSet,
     GmAct,
     InstanceAdded,
     MemberAdded,
@@ -60,6 +61,14 @@ from kirby_campaign.versions import InheritanceMode
 
 RULES = HouseRules(400, 60, None, False,
                    frozenset({Prohibition(ProhibitedKind.POWER, "TELEPATHY")}))
+
+#: Two items of a money campaign's gear list as the service's wire states them (kirby-campaign
+#: holds them as JSON and reads nothing inside).
+ARSENAL_ITEM = {"shape": "arsenal", "item_id": "glock-17"}
+GM_ITEM = {"shape": "purchase", "kind": "equipment", "xmlid": "RKA", "levels": 1,
+           "name": "Monofilament Sabre", "option": None, "input": None, "adders": [],
+           "modifiers": [{"variant": "plain", "xmlid": "OAF", "levels": 0, "option": None}],
+           "split": None}
 
 SAMPLES = [
     VersionSubmitted("inst-1", 2, 35),
@@ -97,6 +106,8 @@ SAMPLES = [
     AiGmApprovalsSet(frozenset()),
     FightTermsSet(GearEconomy.MONEY, Doubling.STRENGTH),
     FightTermsSet(GearEconomy.POINTS, Doubling.NOTHING),
+    GearListSet((ARSENAL_ITEM, GM_ITEM)),
+    GearListSet(()),
 ]
 
 TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
@@ -124,6 +135,7 @@ TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
     "applies_at_set": (Timing.AT_ONCE, Timing.AT_ONCE),
     "ai_gm_approvals_set": (Timing.AT_ONCE, Timing.AT_ONCE),
     "fight_terms_set": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "gear_list_set": (Timing.AT_ONCE, Timing.AT_ONCE),
 }
 
 
@@ -756,3 +768,41 @@ def test_the_fight_terms_refuse_bare_strings():
         FightTermsSet("points", Doubling.NOTHING)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="doubling"):
         FightTermsSet(GearEconomy.POINTS, "nothing")  # type: ignore[arg-type]
+
+
+# ---- plan 3b Task 5b, item 17: a money campaign's gear list -----------------
+
+def test_the_gear_list_is_the_fight_terms_act():
+    """The economy and its list are one thing, the campaign's gear (modern-arsenal spec, step
+    2b): a policy that holds an AI GM's change of the economy for a person holds its list too."""
+    assert acts_of(GearListSet((ARSENAL_ITEM,))) == {GmAct.SET_FIGHT_TERMS}
+    ai = Author("ai-1", AuthorKind.AI_GM)
+    assert needs_person(ai, frozenset({GmAct.SET_FIGHT_TERMS}),
+                        acts_of(GearListSet(()))) is True
+
+
+def test_the_gear_list_takes_effect_at_once_whatever_the_setting():
+    for setting in AppliesAt:
+        assert when_it_applies(GearListSet((GM_ITEM,)), setting) is Timing.AT_ONCE
+
+
+def test_the_gear_list_travels_whole_as_json():
+    event = GearListSet((ARSENAL_ITEM, GM_ITEM))
+    wire = to_wire(event)
+    assert wire == {"items": [ARSENAL_ITEM, GM_ITEM]}
+    assert json.loads(json.dumps(wire)) == wire
+    assert from_wire("gear_list_set", 1, json.loads(json.dumps(wire))) == event
+    assert from_wire("gear_list_set", 1, {"items": []}) == GearListSet(())
+    with pytest.raises(ValueError, match="items must be a list"):
+        from_wire("gear_list_set", 1, {"items": {"shape": "arsenal"}})
+
+
+@pytest.mark.parametrize("items", [
+    [ARSENAL_ITEM],                       # a list, not a tuple
+    ("glock-17",),                        # an item that is not an object
+    ({"shape": "arsenal", 3: "x"},),      # a key that is not text
+    ({"shape": "arsenal", "item_id": float("nan")},),  # not a JSON value
+])
+def test_the_gear_list_refuses_what_is_not_a_tuple_of_json_objects(items):
+    with pytest.raises(ValueError, match="GearListSet"):
+        GearListSet(items)  # type: ignore[arg-type]

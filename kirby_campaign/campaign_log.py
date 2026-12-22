@@ -596,6 +596,38 @@ class FightTermsSet(CampaignEvent):
                 f"FightTermsSet: doubling {self.doubling!r} is not a Doubling")
 
 
+@dataclass(frozen=True)
+class GearListSet(CampaignEvent):
+    """A money campaign's gear list became ``items``, whole (plan 3b item 17; modern-arsenal spec,
+    step 2b: the list lives in the campaign database). kirby-cost's ``judge`` takes the GM's list
+    to judge a money campaign's builds (``Gear``), and each item is either a kirby-arsenal item,
+    unchanged, or a GM's own (Peter, 2026-12-02). This package may not import kirby-cost
+    (``tests/test_independence.py``), so it reads nothing inside an item: each is a JSON object as
+    the campaign service's wire states it, and the payload is JSON by the log's settled exception,
+    as ``BibleWritten`` carries its text. The list travels in the entry so a change an AI GM's
+    policy holds for a person is applied from the entry once approved. An empty tuple is a list
+    with nothing on it, stated.
+
+    The act is ``SET_FIGHT_TERMS``: the economy and its list are one thing, the campaign's gear,
+    so a policy that holds an AI GM's change of the economy holds its list too (a new act would
+    let a GM gate one and not the other). AT_ONCE, as the economy and the bible's house rules:
+    the list binds a version when it is judged, so holding it for the next session would only
+    judge the next versions by the old one."""
+
+    kind: ClassVar[str] = "gear_list_set"
+    format_version: ClassVar[int] = 1
+    items: tuple[dict[str, Any], ...]
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.items, tuple):
+            raise ValueError(  # noqa: TRY004
+                f"GearListSet: items must be a tuple of JSON objects, not {self.items!r}")
+        bad = [i for i, item in enumerate(self.items)
+               if not isinstance(item, dict) or not _json_safe(item)]
+        if bad:
+            raise ValueError(f"GearListSet: items {bad} are not JSON objects")
+
+
 # ---- wire format -----------------------------------------------------------
 
 def _enum_of(hint: Any) -> type[Enum] | None:
@@ -614,6 +646,8 @@ def to_wire(event: CampaignEvent) -> dict[str, Any]:
         v = getattr(event, f.name)
         if isinstance(v, frozenset):
             out[f.name] = sorted(m.value for m in v)
+        elif isinstance(v, tuple):
+            out[f.name] = list(v)
         elif isinstance(v, Mapping):
             out[f.name] = {k.value: x.to_wire() if isinstance(x, HouseRules) else x
                            for k, x in v.items()}
@@ -643,6 +677,11 @@ def from_wire(kind: str, format_version: int, payload: dict[str, Any]) -> Campai
             if not isinstance(raw, list):
                 raise ValueError(f"{kind} v{format_version}: {n} must be a list, got {raw!r}")
             values[n] = frozenset(member(r) for r in raw)
+            continue
+        if typing.get_origin(hint) is tuple:
+            if not isinstance(raw, list):
+                raise ValueError(f"{kind} v{format_version}: {n} must be a list, got {raw!r}")
+            values[n] = tuple(raw)
             continue
         if typing.get_origin(hint) is Mapping:
             key_enum = typing.get_args(hint)[0]
@@ -691,6 +730,7 @@ _FOLLOWS_SETTING: dict[type[CampaignEvent], bool] = {
     AppliesAtSet: False,
     AiGmApprovalsSet: False,
     FightTermsSet: False,
+    GearListSet: False,
 }
 
 #: Per kind: the GM acts its event records (empty: not a GM act). Explicit for every class: a
@@ -721,6 +761,7 @@ _ACTS: dict[type[CampaignEvent], frozenset[GmAct]] = {
     AppliesAtSet: frozenset(),
     AiGmApprovalsSet: frozenset(),
     FightTermsSet: frozenset({GmAct.SET_FIGHT_TERMS}),
+    GearListSet: frozenset({GmAct.SET_FIGHT_TERMS}),
 }
 
 #: A regression's XP choice is a GM act of its own: refunding the spent XP is REFUND_XP (spec
