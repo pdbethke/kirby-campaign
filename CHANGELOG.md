@@ -72,9 +72,22 @@ dependency, and nothing imports a seat implementation: `Controller` is this pack
   `guidelines_refusal(...)` answers `GuidelinesRefusal` (`UNKNOWN_STYLE`, `PROTECT_SELF`,
   `PROTECT_NOT_IN_CAMPAIGN`, `PROTECT_NOT_ACTIVE`) or None; the caller passes `known_styles` (kirby-ai's
   catalog, which this package cannot import). `may_set_guidelines` / `may_read_guidelines` delegate to
-  `fights.may_read_orders`. `proxy_switch_refusal(*, proxy_seat, controller, has_guidelines)` answers
-  `ProxySwitchRefusal` (`PROXIES_OFF`, `NOT_A_PLAYER_FIGHTER`, `NO_GUIDELINES`, in that order); ownership
-  stays `declare_refusal`'s.
+  `fights.may_read_orders`. `proxy_switch_refusal(*, proxy_seat, controller, has_directives, has_guidelines)`
+  answers `ProxySwitchRefusal` (`PROXIES_OFF`, `NOT_A_PLAYER_FIGHTER`, `HAS_CANON_DIRECTIVES`, `NO_GUIDELINES`,
+  in that order); ownership stays `declare_refusal`'s. `has_directives` is whether the fight pinned canon
+  directives for the fighter: on proxy his guidelines take canon's place, so he is refused at the switch by name
+  rather than every Phase failing after it (final review I3).
+- `BreakOff.rung`: the engine health rung each break-off names, typed as kirby-combat's `HealthState`
+  (`hurt` is `"wounded"`, `badly_hurt` `"critical"`, `never` None), checked against `HealthState` at import
+  (final review M1b; was a service constant).
+- `SeatedInstance(combatant_id, side)`, `ProtecteeSeated(combatant_id)`, `ProtecteeAbsent()` and
+  `protectee_placement(*, protect_instance_id, own_side, seated)`: the protectee counts only when seated on
+  the fighter's own side; not seated, across the table, or a free-for-all (side None) is absent (final review
+  M1a; was service code).
+- `fights.DeclareRefusal.ON_PROXY` and `fights.phase_declare_refusal(*, ..., on_proxy)`: `declare_refusal`
+  first, then a fighter on proxy refuses a declaration of his own Phase (`on_proxy`) for everybody, since
+  nothing reads it (final review I1). `declare_refusal` itself takes no proxy fact: an out-of-turn answer and
+  standing orders stay the player's on proxy.
 - `campaign_log.GmAct.SET_PROXY` and the event `ProxySettingSet(enabled, seat)` (kind `proxy_setting_set`,
   version 1): proxies on with a named seat, or off with no seat; AT_ONCE (a fight pins the seat at create).
 

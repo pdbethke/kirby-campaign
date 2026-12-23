@@ -11,9 +11,14 @@ operators every fighter's), so the two functions here delegate to it and cannot 
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
+from types import MappingProxyType
+from typing import get_args
 from uuid import UUID
+
+from kirby_combat.health import HealthState
 
 from kirby_campaign._checks import require_bool, require_text
 from kirby_campaign.fights import may_read_orders
@@ -35,6 +40,24 @@ class BreakOff(Enum):
     HURT = "hurt"
     BADLY_HURT = "badly_hurt"
     NEVER = "never"
+
+    @property
+    def rung(self) -> HealthState | None:
+        """The engine's health rung this break-off names (kirby-combat's ``HealthState``, the
+        ladder ``classify_health`` answers on): the spec's fixed values, ``hurt`` is
+        ``"wounded"``, ``badly_hurt`` is ``"critical"``; ``never`` is no rung, None (stated).
+        The meaning lives here, beside the choice, so no caller holds a second copy of it
+        (player-AI-proxy final review M1b)."""
+        return _BREAK_OFF_RUNGS[self]
+
+
+_BREAK_OFF_RUNGS: Mapping[BreakOff, HealthState | None] = MappingProxyType({
+    BreakOff.HURT: "wounded", BreakOff.BADLY_HURT: "critical", BreakOff.NEVER: None})
+# Held to the engine's vocabulary at import: a rung the engine renamed fails here, not mid-fight.
+if not ({r for r in _BREAK_OFF_RUNGS.values() if r is not None} <= set(get_args(HealthState))
+        and set(_BREAK_OFF_RUNGS) == set(BreakOff)):
+    raise ImportError(f"BreakOff's rungs {dict(_BREAK_OFF_RUNGS)} are not kirby-combat's "
+                      f"HealthState {get_args(HealthState)}, or a BreakOff has none")
 
 
 class LethalForce(Enum):
@@ -124,24 +147,88 @@ class ProxySwitchRefusal(Enum):
     PROXIES_OFF = "proxies_off"
     #: The fighter's controller is not a player's.
     NOT_A_PLAYER_FIGHTER = "not_a_player_fighter"
+    #: The fighter's base carries canon directives (pinned in the fight at create). On proxy his
+    #: guidelines take the page's canon place, so the directives would reach no page; kirby-ai
+    #: refuses such a stack. Refused at the switch, by name, rather than failing every Phase
+    #: after it (player-AI-proxy final review I3). Whether guidelines should override canon is
+    #: Peter's call, open.
+    HAS_CANON_DIRECTIVES = "has_canon_directives"
     NO_GUIDELINES = "no_guidelines"
 
 
 def proxy_switch_refusal(*, proxy_seat: str | None, controller: Controller,
+                         has_directives: bool,
                          has_guidelines: bool) -> ProxySwitchRefusal | None:
     """Why a fighter cannot be put on proxy, in the order stated, or None. Ownership (who may
     flip it) is ``fights.declare_refusal``'s, asked first by the caller. ``proxy_seat`` is the
-    seat the fight pinned at create (None: proxies off)."""
+    seat the fight pinned at create (None: proxies off). ``has_directives`` is whether the fight
+    pinned canon directives for this fighter (the caller reads its own pins: no codex is asked).
+    Canon directives come before guidelines: guidelines would not make the switch possible."""
     if proxy_seat is not None:
         require_text("proxy_switch_refusal", proxy_seat=proxy_seat)
     if not isinstance(controller, Controller):
         raise ValueError(  # noqa: TRY004
             f"proxy_switch_refusal: controller {controller!r} is not a Controller")
-    require_bool("proxy_switch_refusal", has_guidelines=has_guidelines)
+    require_bool("proxy_switch_refusal", has_directives=has_directives,
+                 has_guidelines=has_guidelines)
     if proxy_seat is None:
         return ProxySwitchRefusal.PROXIES_OFF
     if controller is not Controller.PLAYER:
         return ProxySwitchRefusal.NOT_A_PLAYER_FIGHTER
+    if has_directives:
+        return ProxySwitchRefusal.HAS_CANON_DIRECTIVES
     if not has_guidelines:
         return ProxySwitchRefusal.NO_GUIDELINES
     return None
+
+
+@dataclass(frozen=True)
+class SeatedInstance:
+    """A character instance seated in a fight, as the protectee rule reads him: his combatant id
+    (the engine's) and his side, None in a free-for-all."""
+
+    combatant_id: str
+    side: str | None
+
+    def __post_init__(self) -> None:
+        require_text("SeatedInstance", combatant_id=self.combatant_id)
+        if self.side is not None:
+            require_text("SeatedInstance", side=self.side)
+
+
+@dataclass(frozen=True)
+class ProtecteeSeated:
+    """The protectee is seated on the fighter's own side: the proxy covers ``combatant_id``."""
+
+    combatant_id: str
+
+
+@dataclass(frozen=True)
+class ProtecteeAbsent:
+    """The protectee is not seated on the fighter's side (not seated, across the table, or the
+    fight is a free-for-all): the page says he is not in this fight."""
+
+
+def protectee_placement(*, protect_instance_id: UUID, own_side: str | None,
+                        seated: Mapping[UUID, SeatedInstance]
+                        ) -> ProtecteeSeated | ProtecteeAbsent:
+    """Where the named protectee stands for this fight (spec: "Protect applies only while the
+    named ally is seated in the same fight on the fighter's side").
+
+    ``seated`` maps each seated instance to his seat; ``own_side`` is the fighter's side, None in a
+    free-for-all, where nobody shares a side, so the protectee is absent whatever his own side.
+    "Nobody" (no protectee) is the caller's, stated before asking: this takes an instance id."""
+    if not isinstance(protect_instance_id, UUID):
+        raise ValueError(  # noqa: TRY004
+            f"protectee_placement: protect_instance_id {protect_instance_id!r} is not a UUID")
+    if own_side is not None:
+        require_text("protectee_placement", own_side=own_side)
+    for instance_id, seat in seated.items():
+        if not isinstance(instance_id, UUID) or not isinstance(seat, SeatedInstance):
+            raise ValueError(  # noqa: TRY004
+                f"protectee_placement: seated maps an instance UUID to a "
+                f"SeatedInstance, not {instance_id!r}: {seat!r}")
+    ally = seated.get(protect_instance_id)
+    if ally is None or own_side is None or ally.side != own_side:
+        return ProtecteeAbsent()
+    return ProtecteeSeated(combatant_id=ally.combatant_id)

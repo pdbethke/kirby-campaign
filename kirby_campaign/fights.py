@@ -29,6 +29,10 @@ class DeclareRefusal(Enum):
     #: The actor may declare for the combatant, but a seat (not a player) answers for it, so a
     #: declaration would be dropped rather than honoured. Refused, not dropped.
     A_SEAT_ANSWERS = "a_seat_answers"
+    #: The combatant is his player's, but on proxy: his own Phase is the proxy's, so a Phase
+    #: declared for him would be dropped. Refused, not dropped: the player switches off first.
+    #: Answered only by ``phase_declare_refusal`` (player-AI-proxy final review I1).
+    ON_PROXY = "on_proxy"
 
 
 def declare_refusal(*, is_gm: bool, is_operator: bool, actor_sub: str, player_sub: str | None,
@@ -57,6 +61,30 @@ def declare_refusal(*, is_gm: bool, is_operator: bool, actor_sub: str, player_su
         return DeclareRefusal.NOT_YOURS
     if controller is not Controller.PLAYER:
         return DeclareRefusal.A_SEAT_ANSWERS
+    return None
+
+
+def phase_declare_refusal(*, is_gm: bool, is_operator: bool, actor_sub: str,
+                          player_sub: str | None, controller: Controller,
+                          on_proxy: bool) -> DeclareRefusal | None:
+    """Why ``actor_sub`` may not declare this combatant's OWN Phase, or None when they may.
+
+    ``declare_refusal`` first (ownership, then the controller: a stranger hears ``NOT_YOURS``
+    whatever the fighter is), then the proxy: a fighter ``on_proxy`` has his Phases chosen by the
+    proxy, and nothing reads a declaration for him, so one is refused ``ON_PROXY`` for everybody,
+    the GM included (player-AI-proxy final review I1, coordinator ruling: no silent substitution).
+
+    ONLY THE PHASE. An answer to an out-of-turn question and standing orders ask
+    ``declare_refusal``, which takes no proxy fact: the player may still answer the question his
+    fighter was asked, and his standing orders sit over the proxy (spec precedence 1).
+    """
+    require_bool("phase_declare_refusal", on_proxy=on_proxy)
+    refusal = declare_refusal(is_gm=is_gm, is_operator=is_operator, actor_sub=actor_sub,
+                              player_sub=player_sub, controller=controller)
+    if refusal is not None:
+        return refusal
+    if on_proxy:
+        return DeclareRefusal.ON_PROXY
     return None
 
 

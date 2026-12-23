@@ -29,7 +29,45 @@ def declare(**over):
 
 # ------------------------------------------------------------------ declare
 def test_the_refusal_vocabulary():
-    assert [r.value for r in DeclareRefusal] == ["not_yours", "a_seat_answers"]
+    assert [r.value for r in DeclareRefusal] == ["not_yours", "a_seat_answers", "on_proxy"]
+
+
+# ------------------------------------------------------------------ a Phase's declaration
+def declare_phase(**over):
+    args = {"is_gm": False, "is_operator": False, "actor_sub": "peter", "player_sub": "peter",
+            "controller": Controller.PLAYER, "on_proxy": False}
+    args.update(over)
+    return fights.phase_declare_refusal(**args)
+
+
+def test_a_phase_declaration_for_a_fighter_on_proxy_is_refused():
+    """On proxy, the fighter's own Phase is the proxy's: a declaration for it would be dropped,
+    so it is refused by name (the player switches off first), for the GM and operators too."""
+    for who in ({}, {"actor_sub": "gm", "is_gm": True}, {"actor_sub": "ops", "is_operator": True}):
+        assert declare_phase(on_proxy=True, **who) is DeclareRefusal.ON_PROXY
+        assert declare_phase(on_proxy=False, **who) is None
+
+
+def test_a_phase_declaration_asks_declare_refusal_first():
+    """Ownership, then the controller, then the proxy: a stranger hears ``not_yours`` and learns
+    nothing of whether the fighter is on proxy."""
+    assert declare_phase(actor_sub="stranger", on_proxy=True) is NOT_YOURS
+    assert declare_phase(controller=Controller.MODEL, on_proxy=True,
+                         is_gm=True) is A_SEAT_ANSWERS
+
+
+def test_declare_refusal_itself_never_answers_on_proxy():
+    """An answer to an out-of-turn question and standing orders stay the player's on proxy:
+    ``declare_refusal`` (which they ask) takes no proxy fact and never says ``on_proxy``."""
+    import inspect
+
+    assert "on_proxy" not in inspect.signature(fights.declare_refusal).parameters
+
+
+@pytest.mark.parametrize("on_proxy", [None, 1, "yes"])
+def test_a_phase_declaration_refuses_an_unstated_proxy_fact(on_proxy):
+    with pytest.raises(ValueError, match="on_proxy"):
+        declare_phase(on_proxy=on_proxy)
 
 
 def test_a_player_declares_for_their_own_combatant():

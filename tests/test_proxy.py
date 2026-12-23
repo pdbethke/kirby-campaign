@@ -16,10 +16,14 @@ from kirby_campaign.proxy import (
     Guidelines,
     GuidelinesRefusal,
     LethalForce,
+    ProtecteeAbsent,
+    ProtecteeSeated,
     ProxySwitchRefusal,
+    SeatedInstance,
     guidelines_refusal,
     may_read_guidelines,
     may_set_guidelines,
+    protectee_placement,
     proxy_switch_refusal,
 )
 from kirby_campaign.seating import Controller
@@ -134,19 +138,91 @@ def test_switch_refusals_in_order():
     S = ProxySwitchRefusal
     # no pinned seat: off, even for a fighter no player plays and with no guidelines
     assert proxy_switch_refusal(proxy_seat=None, controller=Controller.GM,
-                                has_guidelines=False) is S.PROXIES_OFF
+                                has_directives=True, has_guidelines=False) is S.PROXIES_OFF
     assert proxy_switch_refusal(proxy_seat="s", controller=Controller.GM,
-                                has_guidelines=False) is S.NOT_A_PLAYER_FIGHTER
+                                has_directives=True, has_guidelines=False) is S.NOT_A_PLAYER_FIGHTER
+    # canon directives before guidelines: setting guidelines would not help him
     assert proxy_switch_refusal(proxy_seat="s", controller=Controller.PLAYER,
-                                has_guidelines=False) is S.NO_GUIDELINES
+                                has_directives=True, has_guidelines=False) is S.HAS_CANON_DIRECTIVES
     assert proxy_switch_refusal(proxy_seat="s", controller=Controller.PLAYER,
-                                has_guidelines=True) is None
+                                has_directives=True, has_guidelines=True) is S.HAS_CANON_DIRECTIVES
+    assert proxy_switch_refusal(proxy_seat="s", controller=Controller.PLAYER,
+                                has_directives=False, has_guidelines=False) is S.NO_GUIDELINES
+    assert proxy_switch_refusal(proxy_seat="s", controller=Controller.PLAYER,
+                                has_directives=False, has_guidelines=True) is None
+
+
+def test_the_switch_refusal_vocabulary():
+    assert [r.value for r in ProxySwitchRefusal] == [
+        "proxies_off", "not_a_player_fighter", "has_canon_directives", "no_guidelines"]
 
 
 def test_switch_refuses_blank_seat_and_bad_types():
+    kw = {"proxy_seat": "s", "controller": Controller.PLAYER, "has_directives": False,
+          "has_guidelines": True}
     with pytest.raises(ValueError, match="proxy_seat"):
-        proxy_switch_refusal(proxy_seat="  ", controller=Controller.PLAYER, has_guidelines=True)
+        proxy_switch_refusal(**{**kw, "proxy_seat": "  "})
     with pytest.raises(ValueError, match="controller"):
-        proxy_switch_refusal(proxy_seat="s", controller="player", has_guidelines=True)
+        proxy_switch_refusal(**{**kw, "controller": "player"})
     with pytest.raises(ValueError, match="has_guidelines"):
-        proxy_switch_refusal(proxy_seat="s", controller=Controller.PLAYER, has_guidelines=1)
+        proxy_switch_refusal(**{**kw, "has_guidelines": 1})
+    with pytest.raises(ValueError, match="has_directives"):
+        proxy_switch_refusal(**{**kw, "has_directives": None})
+
+
+# ------------------------------------------------------------------ break-off as an engine rung
+def test_break_off_names_the_engines_health_rung():
+    """The spec's fixed values, in the engine's own vocabulary (kirby-combat's ``HealthState``):
+    hurt is wounded, badly hurt is critical, never is no rung (None, stated)."""
+    from typing import get_args
+
+    from kirby_combat.health import HealthState
+
+    assert {b: b.rung for b in BreakOff} == {
+        BreakOff.HURT: "wounded", BreakOff.BADLY_HURT: "critical", BreakOff.NEVER: None}
+    assert {b.rung for b in BreakOff} - {None} <= set(get_args(HealthState))
+
+
+# ------------------------------------------------------------------ where the protectee sits
+def test_protectee_seated_on_own_side_is_protected():
+    ally = uuid4()
+    placed = protectee_placement(
+        protect_instance_id=ally, own_side="red",
+        seated={ally: SeatedInstance(combatant_id="c-ally", side="red"),
+                uuid4(): SeatedInstance(combatant_id="c-foe", side="blue")})
+    assert placed == ProtecteeSeated(combatant_id="c-ally")
+
+
+def test_protectee_across_the_table_or_not_seated_is_absent():
+    ally = uuid4()
+    across = {ally: SeatedInstance(combatant_id="c-ally", side="blue")}
+    assert protectee_placement(protect_instance_id=ally, own_side="red",
+                               seated=across) == ProtecteeAbsent()
+    assert protectee_placement(protect_instance_id=ally, own_side="red",
+                               seated={}) == ProtecteeAbsent()
+
+
+def test_in_a_free_for_all_nobody_shares_a_side():
+    """Side None is a free-for-all: the protectee is absent even when he is seated with None too."""
+    ally = uuid4()
+    seated = {ally: SeatedInstance(combatant_id="c-ally", side=None)}
+    assert protectee_placement(protect_instance_id=ally, own_side=None,
+                               seated=seated) == ProtecteeAbsent()
+    beside = {ally: SeatedInstance(combatant_id="c-ally", side="red")}
+    assert protectee_placement(protect_instance_id=ally, own_side=None,
+                               seated=beside) == ProtecteeAbsent()
+
+
+def test_protectee_placement_refuses_wrong_kinds():
+    ally = uuid4()
+    with pytest.raises(ValueError, match="protect_instance_id"):
+        protectee_placement(protect_instance_id=None, own_side="red", seated={})
+    with pytest.raises(ValueError, match="own_side"):
+        protectee_placement(protect_instance_id=ally, own_side=" ", seated={})
+    with pytest.raises(ValueError, match="seated"):
+        protectee_placement(protect_instance_id=ally, own_side="red",
+                            seated={ally: ("c-ally", "red")})
+    with pytest.raises(ValueError, match="combatant_id"):
+        SeatedInstance(combatant_id="", side="red")
+    with pytest.raises(ValueError, match="side"):
+        SeatedInstance(combatant_id="c", side="")
