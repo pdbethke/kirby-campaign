@@ -64,6 +64,20 @@ dependency, and nothing imports a seat implementation: `Controller` is this pack
   campaign's gear, gated together), AT_ONCE. `to_wire` writes a tuple field as a list and `from_wire` reads a
   list back as a tuple (a non-list is refused, naming the field).
 
+### Added (player AI proxy, Task 1)
+- `proxy`: `BreakOff` (`HURT`, `BADLY_HURT`, `NEVER`), `LethalForce` (`FREELY`, `LAST_RESORT`), `FROM_BUILD`
+  (the stated style value for "the build's own"), `MAX_LINES` 12, `MAX_LINE_LENGTH` 200 and
+  `Guidelines(style, break_off, protect_instance_id, lethal, lines)` (frozen, every choice stated;
+  `protect_instance_id=None` is "nobody"; refuses a blank, an over-long or a thirteenth line).
+  `guidelines_refusal(...)` answers `GuidelinesRefusal` (`UNKNOWN_STYLE`, `PROTECT_SELF`,
+  `PROTECT_NOT_IN_CAMPAIGN`, `PROTECT_NOT_ACTIVE`) or None; the caller passes `known_styles` (kirby-ai's
+  catalog, which this package cannot import). `may_set_guidelines` / `may_read_guidelines` delegate to
+  `fights.may_read_orders`. `proxy_switch_refusal(*, proxy_seat, controller, has_guidelines)` answers
+  `ProxySwitchRefusal` (`PROXIES_OFF`, `NOT_A_PLAYER_FIGHTER`, `NO_GUIDELINES`, in that order); ownership
+  stays `declare_refusal`'s.
+- `campaign_log.GmAct.SET_PROXY` and the event `ProxySettingSet(enabled, seat)` (kind `proxy_setting_set`,
+  version 1): proxies on with a named seat, or off with no seat; AT_ONCE (a fight pins the seat at create).
+
 ### Tests
 - `tests/test_pure_code.py` (Peter, 2026-12-19: "add the purity guard now"): parses every tracked module of
   `kirby_campaign/` with `ast` and fails, naming file and line, on a database, web or network library, on

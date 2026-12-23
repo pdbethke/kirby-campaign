@@ -34,6 +34,7 @@ from kirby_campaign.campaign_log import (
     MemberRemoved,
     ModeSwitched,
     NotWithdrawable,
+    ProxySettingSet,
     Rebased,
     RestoreIsPersons,
     SettingsArePersons,
@@ -108,6 +109,8 @@ SAMPLES = [
     FightTermsSet(GearEconomy.POINTS, Doubling.NOTHING),
     GearListSet((ARSENAL_ITEM, GM_ITEM)),
     GearListSet(()),
+    ProxySettingSet(True, "proxy-seat-1"),
+    ProxySettingSet(False, None),
 ]
 
 TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
@@ -136,6 +139,7 @@ TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
     "ai_gm_approvals_set": (Timing.AT_ONCE, Timing.AT_ONCE),
     "fight_terms_set": (Timing.AT_ONCE, Timing.AT_ONCE),
     "gear_list_set": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "proxy_setting_set": (Timing.AT_ONCE, Timing.AT_ONCE),
 }
 
 
@@ -806,3 +810,38 @@ def test_the_gear_list_travels_whole_as_json():
 def test_the_gear_list_refuses_what_is_not_a_tuple_of_json_objects(items):
     with pytest.raises(ValueError, match="GearListSet"):
         GearListSet(items)  # type: ignore[arg-type]
+
+
+# ---- player AI proxy, Task 1: the GM's setting ------------------------------
+
+def test_proxy_setting_set_round_trips():
+    for event in (ProxySettingSet(True, "proxy-seat-1"), ProxySettingSet(False, None)):
+        wire = json.loads(json.dumps(to_wire(event)))
+        assert from_wire("proxy_setting_set", 1, wire) == event
+    assert to_wire(ProxySettingSet(True, "s")) == {"enabled": True, "seat": "s"}
+    assert to_wire(ProxySettingSet(False, None)) == {"enabled": False, "seat": None}
+
+
+def test_proxy_setting_is_a_gm_act_at_once():
+    assert GmAct.SET_PROXY.value == "set_proxy"
+    assert acts_of(ProxySettingSet(True, "s")) == {GmAct.SET_PROXY}
+    ai = Author("ai-1", AuthorKind.AI_GM)
+    assert needs_person(ai, frozenset({GmAct.SET_PROXY}), acts_of(ProxySettingSet(False, None)))
+    for setting in AppliesAt:
+        assert when_it_applies(ProxySettingSet(True, "s"), setting) is Timing.AT_ONCE
+
+
+@pytest.mark.parametrize("seat", [None, "", "   "])
+def test_proxy_setting_enabled_needs_seat(seat):
+    with pytest.raises(ValueError, match="ProxySettingSet"):
+        ProxySettingSet(True, seat)
+
+
+def test_proxy_setting_disabled_has_no_seat():
+    with pytest.raises(ValueError, match="ProxySettingSet"):
+        ProxySettingSet(False, "proxy-seat-1")
+
+
+def test_proxy_setting_refuses_a_non_bool():
+    with pytest.raises(ValueError, match="enabled"):
+        ProxySettingSet(1, "s")  # type: ignore[arg-type]

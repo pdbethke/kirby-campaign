@@ -74,6 +74,7 @@ class GmAct(Enum):
     ADD_MEMBER = "add_member"
     REMOVE_MEMBER = "remove_member"
     SET_FIGHT_TERMS = "set_fight_terms"
+    SET_PROXY = "set_proxy"
 
 
 class AuthorKind(Enum):
@@ -628,6 +629,33 @@ class GearListSet(CampaignEvent):
             raise ValueError(f"GearListSet: items {bad} are not JSON objects")
 
 
+@dataclass(frozen=True)
+class ProxySettingSet(CampaignEvent):
+    """The campaign's player-AI-proxy setting became ``enabled`` with ``seat`` (player-AI-proxy
+    spec: the GM switches proxies on and names the seat, or off). ``seat`` is required and
+    non-blank when enabled and None when not: a seat with proxies off, or proxies on with no seat,
+    would be a state the fight could not pin.
+
+    A GM act (``SET_PROXY``), so an AI GM's change can wait for a person, and AT_ONCE, in the shape
+    of ``FightTermsSet``: a fight pins the seat when it is created, so a change reaches the next
+    fight and never one already running."""
+
+    kind: ClassVar[str] = "proxy_setting_set"
+    format_version: ClassVar[int] = 1
+    enabled: bool
+    seat: str | None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.enabled, bool):
+            raise ValueError(f"ProxySettingSet: enabled {self.enabled!r} is not a bool")  # noqa: TRY004
+        if self.enabled:
+            if not isinstance(self.seat, str) or not self.seat.strip():
+                raise ValueError("ProxySettingSet: a seat is required when proxies are enabled")
+        elif self.seat is not None:
+            raise ValueError(
+                f"ProxySettingSet: proxies are off, so seat must be None, not {self.seat!r}")
+
+
 # ---- wire format -----------------------------------------------------------
 
 def _enum_of(hint: Any) -> type[Enum] | None:
@@ -731,6 +759,7 @@ _FOLLOWS_SETTING: dict[type[CampaignEvent], bool] = {
     AiGmApprovalsSet: False,
     FightTermsSet: False,
     GearListSet: False,
+    ProxySettingSet: False,
 }
 
 #: Per kind: the GM acts its event records (empty: not a GM act). Explicit for every class: a
@@ -762,6 +791,7 @@ _ACTS: dict[type[CampaignEvent], frozenset[GmAct]] = {
     AiGmApprovalsSet: frozenset(),
     FightTermsSet: frozenset({GmAct.SET_FIGHT_TERMS}),
     GearListSet: frozenset({GmAct.SET_FIGHT_TERMS}),
+    ProxySettingSet: frozenset({GmAct.SET_PROXY}),
 }
 
 #: A regression's XP choice is a GM act of its own: refunding the spent XP is REFUND_XP (spec
