@@ -43,7 +43,7 @@ dependency, and nothing imports a seat implementation: `Controller` is this pack
   `may_read_decisions` (Q7; Peter's item 12, coordinator ruling 2026-12-22).
 - `seating.InstanceStanding(is_active, roster_status)` and two refusals named for their reason,
   `InstanceInactive` and `InstanceRetired`, returned by `check` after the other three (an instance both
-  inactive and retired earns both). Only those two: benched and dead are not decided and are not refused.
+  inactive and retired earns both). Only those two: a benched or a dead character may be seated (Peter 2026-12-25).
 
 ### Changed (plan 3b, Task 2)
 - `seating.Seat` gains a required field `instance: InstanceStanding | None` (None is "a base seated with no

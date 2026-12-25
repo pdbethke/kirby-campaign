@@ -7,9 +7,8 @@ Two kinds of rule live here, and the difference matters:
   played by its player, and no seat answers for one.
 * **The instance's standing** (``InstanceInactive``, ``InstanceRetired``) is a campaign rule too
   (plan 3b item 13, Peter 2026-12-22): a campaign instance that is not active, or is retired from
-  the roster, is not seated. kirby-api checked neither. Only those two are refused: whether a
-  benched or a dead character may be seated is not decided, and refusing them is a widening that
-  waits for that decision.
+  the roster, is not seated. kirby-api checked neither. Only those two are refused: a
+  benched or a dead character may be seated (Peter 2026-12-25).
 * **The squad limits** (``PlayerInASquad``, ``ModelSquadAgainstPlayers``) are NOT game rules
   (plan 3, Q9). They are a capability limit of the fight harness: a squad leader is asked for
   orders at the top of their Phase, a player's seat has no way to be asked for orders yet, and a

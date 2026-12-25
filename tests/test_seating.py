@@ -200,8 +200,8 @@ def test_a_retired_instance_is_refused_a_seat_naming_it():
 
 @pytest.mark.parametrize("status", [RosterStatus.ACTIVE, RosterStatus.BENCHED, RosterStatus.DEAD])
 def test_only_retired_is_refused_by_roster_status(status):
-    """Peter's 2026-12-22 answer names inactive and retired; benched and dead are not decided, so
-    this rule does not refuse them (a widening of the refusal is a decision, not a guess)."""
+    """Peter's 2026-12-22 answer refuses inactive and retired; his 2026-12-25 ruling is that a
+    benched or a dead character can be seated."""
     standing = InstanceStanding(is_active=True, roster_status=status)
     assert seating.check([seat("ravel", Controller.EV, instance=standing)]) == ()
 
