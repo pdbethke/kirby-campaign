@@ -72,11 +72,10 @@ dependency, and nothing imports a seat implementation: `Controller` is this pack
   `guidelines_refusal(...)` answers `GuidelinesRefusal` (`UNKNOWN_STYLE`, `PROTECT_SELF`,
   `PROTECT_NOT_IN_CAMPAIGN`, `PROTECT_NOT_ACTIVE`) or None; the caller passes `known_styles` (kirby-ai's
   catalog, which this package cannot import). `may_set_guidelines` / `may_read_guidelines` delegate to
-  `fights.may_read_orders`. `proxy_switch_refusal(*, proxy_seat, controller, has_directives, has_guidelines)`
-  answers `ProxySwitchRefusal` (`PROXIES_OFF`, `NOT_A_PLAYER_FIGHTER`, `HAS_CANON_DIRECTIVES`, `NO_GUIDELINES`,
-  in that order); ownership stays `declare_refusal`'s. `has_directives` is whether the fight pinned canon
-  directives for the fighter: on proxy his guidelines take canon's place, so he is refused at the switch by name
-  rather than every Phase failing after it (final review I3).
+  `fights.may_read_orders`. `proxy_switch_refusal(*, proxy_seat, controller, has_guidelines)`
+  answers `ProxySwitchRefusal` (`PROXIES_OFF`, `NOT_A_PLAYER_FIGHTER`, `NO_GUIDELINES`,
+  in that order); ownership stays `declare_refusal`'s. A fighter with canon directives may go on proxy:
+  his player's guidelines win over them (Peter, 2026-12-25).
 - `BreakOff.rung`: the engine health rung each break-off names, typed as kirby-combat's `HealthState`
   (`hurt` is `"wounded"`, `badly_hurt` `"critical"`, `never` None), checked against `HealthState` at import
   (final review M1b; was a service constant).

@@ -138,36 +138,29 @@ def test_switch_refusals_in_order():
     S = ProxySwitchRefusal
     # no pinned seat: off, even for a fighter no player plays and with no guidelines
     assert proxy_switch_refusal(proxy_seat=None, controller=Controller.GM,
-                                has_directives=True, has_guidelines=False) is S.PROXIES_OFF
+                                has_guidelines=False) is S.PROXIES_OFF
     assert proxy_switch_refusal(proxy_seat="s", controller=Controller.GM,
-                                has_directives=True, has_guidelines=False) is S.NOT_A_PLAYER_FIGHTER
-    # canon directives before guidelines: setting guidelines would not help him
+                                has_guidelines=False) is S.NOT_A_PLAYER_FIGHTER
     assert proxy_switch_refusal(proxy_seat="s", controller=Controller.PLAYER,
-                                has_directives=True, has_guidelines=False) is S.HAS_CANON_DIRECTIVES
+                                has_guidelines=False) is S.NO_GUIDELINES
     assert proxy_switch_refusal(proxy_seat="s", controller=Controller.PLAYER,
-                                has_directives=True, has_guidelines=True) is S.HAS_CANON_DIRECTIVES
-    assert proxy_switch_refusal(proxy_seat="s", controller=Controller.PLAYER,
-                                has_directives=False, has_guidelines=False) is S.NO_GUIDELINES
-    assert proxy_switch_refusal(proxy_seat="s", controller=Controller.PLAYER,
-                                has_directives=False, has_guidelines=True) is None
+                                has_guidelines=True) is None
 
 
 def test_the_switch_refusal_vocabulary():
+    """No refusal for canon directives: the player's guidelines win (Peter, 2026-12-25)."""
     assert [r.value for r in ProxySwitchRefusal] == [
-        "proxies_off", "not_a_player_fighter", "has_canon_directives", "no_guidelines"]
+        "proxies_off", "not_a_player_fighter", "no_guidelines"]
 
 
 def test_switch_refuses_blank_seat_and_bad_types():
-    kw = {"proxy_seat": "s", "controller": Controller.PLAYER, "has_directives": False,
-          "has_guidelines": True}
+    kw = {"proxy_seat": "s", "controller": Controller.PLAYER, "has_guidelines": True}
     with pytest.raises(ValueError, match="proxy_seat"):
         proxy_switch_refusal(**{**kw, "proxy_seat": "  "})
     with pytest.raises(ValueError, match="controller"):
         proxy_switch_refusal(**{**kw, "controller": "player"})
     with pytest.raises(ValueError, match="has_guidelines"):
         proxy_switch_refusal(**{**kw, "has_guidelines": 1})
-    with pytest.raises(ValueError, match="has_directives"):
-        proxy_switch_refusal(**{**kw, "has_directives": None})
 
 
 # ------------------------------------------------------------------ break-off as an engine rung

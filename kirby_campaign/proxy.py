@@ -147,36 +147,26 @@ class ProxySwitchRefusal(Enum):
     PROXIES_OFF = "proxies_off"
     #: The fighter's controller is not a player's.
     NOT_A_PLAYER_FIGHTER = "not_a_player_fighter"
-    #: The fighter's base carries canon directives (pinned in the fight at create). On proxy his
-    #: guidelines take the page's canon place, so the directives would reach no page; kirby-ai
-    #: refuses such a stack. Refused at the switch, by name, rather than failing every Phase
-    #: after it (player-AI-proxy final review I3). Whether guidelines should override canon is
-    #: Peter's call, open.
-    HAS_CANON_DIRECTIVES = "has_canon_directives"
     NO_GUIDELINES = "no_guidelines"
 
 
 def proxy_switch_refusal(*, proxy_seat: str | None, controller: Controller,
-                         has_directives: bool,
                          has_guidelines: bool) -> ProxySwitchRefusal | None:
     """Why a fighter cannot be put on proxy, in the order stated, or None. Ownership (who may
     flip it) is ``fights.declare_refusal``'s, asked first by the caller. ``proxy_seat`` is the
-    seat the fight pinned at create (None: proxies off). ``has_directives`` is whether the fight
-    pinned canon directives for this fighter (the caller reads its own pins: no codex is asked).
-    Canon directives come before guidelines: guidelines would not make the switch possible."""
+    seat the fight pinned at create (None: proxies off). Canon
+    directives are no refusal: on proxy the player's guidelines win over them (Peter,
+    2026-12-25)."""
     if proxy_seat is not None:
         require_text("proxy_switch_refusal", proxy_seat=proxy_seat)
     if not isinstance(controller, Controller):
         raise ValueError(  # noqa: TRY004
             f"proxy_switch_refusal: controller {controller!r} is not a Controller")
-    require_bool("proxy_switch_refusal", has_directives=has_directives,
-                 has_guidelines=has_guidelines)
+    require_bool("proxy_switch_refusal", has_guidelines=has_guidelines)
     if proxy_seat is None:
         return ProxySwitchRefusal.PROXIES_OFF
     if controller is not Controller.PLAYER:
         return ProxySwitchRefusal.NOT_A_PLAYER_FIGHTER
-    if has_directives:
-        return ProxySwitchRefusal.HAS_CANON_DIRECTIVES
     if not has_guidelines:
         return ProxySwitchRefusal.NO_GUIDELINES
     return None
