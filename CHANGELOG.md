@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.0 — unreleased (built 2026-12-19, branch `lift/3-fights`)
+## 0.9.0 — 2026-12-25
 
 Plan 3 (fights) of the kirby-api lift, Tasks 6 and 8: the campaign rules the old fight routes and create door
 held, pure, and a campaign's part of a fight's terms. Requires kirby-combat 0.51.0 (the plan's engine; released before this package). No new
@@ -97,7 +97,7 @@ dependency, and nothing imports a seat implementation: `Controller` is this pack
   its two dependencies, and on reading the environment, a file or running a process. Modelled on kirby-cost's guard of the same name. Aliased or non-literal dynamic imports
   are beyond a static check.
 
-## 0.8.0
+## 0.8.0 (not published on its own; first shipped in 0.9.0)
 
 Plan 2b-4 of the kirby-api lift: the pure rules the characters and teams services call. No new
 dependency: kirby-cost is not imported (`tests/test_independence.py` stands).
