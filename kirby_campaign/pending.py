@@ -36,12 +36,14 @@ INSTANCE_CHANGES = VERSION_CHANGES | {ModeSwitched.kind, Rebased.kind, InstanceA
 @dataclass(frozen=True)
 class PendingEntry:
     """A log entry that has not taken effect: its position, its event kind, the instance it
-    names (None for the campaign's own), and whether it waits for a person's approval."""
+    names (None for the campaign's own), whether it waits for a person's approval, and whether it
+    waits for a GM's decision (``campaign_log.is_undecided``, until one took effect)."""
 
     sequence: int
     kind: str
     instance_id: str | None
     waiting_for_person: bool
+    undecided: bool
 
     def __post_init__(self) -> None:
         if not isinstance(self.sequence, int) or isinstance(self.sequence, bool) or self.sequence < 1:
@@ -53,6 +55,9 @@ class PendingEntry:
         if not isinstance(self.waiting_for_person, bool):
             raise ValueError(  # noqa: TRY004
                 f"PendingEntry: waiting_for_person must be a bool, got {self.waiting_for_person!r}")
+        if not isinstance(self.undecided, bool):
+            raise ValueError(  # noqa: TRY004
+                f"PendingEntry: undecided must be a bool, got {self.undecided!r}")
 
 
 BlockCode = Literal["mode_change_pending", "version_change_pending", "instance_change_pending"]
@@ -98,8 +103,11 @@ def blocking_campaign_switch(pending: Sequence[PendingEntry]) -> Blocker | None:
 
 def what_unblocks(entry: PendingEntry) -> str:
     """What the GM can do about a pending entry that blocks an act: an AI GM's act waiting for
-    a person is approved or refused by one; anything else (a change queued for the session) can
+    a person is approved or refused by one; an add whose experience no GM has decided is admitted
+    or turned away; anything else (a change queued for the session) can
     only be applied now, since nobody can refuse a person's own entry."""
+    if entry.undecided:
+        return "a GM admits the character or turns it away first"
     if entry.waiting_for_person:
         return "a person approves or refuses it first"
     return "apply it now first"

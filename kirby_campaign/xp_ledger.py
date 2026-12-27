@@ -28,7 +28,7 @@ class XpKind(Enum):
     AWARD = "award"
     #: A GM's clawback (a negative amount).
     ADJUSTMENT = "adjustment"
-    #: The experience the codex base carried when the instance was added (CHR 7.5).
+    #: What a GM credited of the experience the character brought when it joined (CHR 7.5).
     ROSTER_BASELINE = "roster_baseline"
 
 
@@ -110,3 +110,71 @@ def bulk_targets(statuses: Mapping[str, RosterStatus]) -> list[str]:
             raise ValueError(  # noqa: TRY004
                 f"bulk_targets: {key!r} has status {status!r}, not a RosterStatus")
     return [key for key, status in statuses.items() if status is RosterStatus.ACTIVE]
+
+
+# --- the experience a character brings ------------------------------------------------------------
+
+class CreditRefusal(Enum):
+    """Why a credit for the experience a character brings is refused."""
+
+    #: A GM's add of a character that claims experience, with no amount stated.
+    NOT_STATED = "not_stated"
+    #: A player stated the amount: it is the GM's to decide.
+    NOT_THE_PLAYERS = "not_the_players"
+    #: More than the character claims (a GM who wants to give more awards it).
+    MORE_THAN_CLAIMED = "more_than_claimed"
+    BELOW_ZERO = "below_zero"
+
+
+_CREDIT_WORDS = {
+    CreditRefusal.NOT_STATED: "the GM adding it states how much of that to credit",
+    CreditRefusal.NOT_THE_PLAYERS: "how much of that to credit is the GM's to decide",
+    CreditRefusal.MORE_THAN_CLAIMED: "no more than that can be credited",
+    CreditRefusal.BELOW_ZERO: "the credit may not be negative",
+}
+
+
+class CreditRefused(ValueError):
+    """The credit is refused; ``reason`` says why, ``claimed`` what the character claims."""
+
+    def __init__(self, reason: CreditRefusal, claimed: int) -> None:
+        self.reason = reason
+        self.claimed = claimed
+        super().__init__(f"the character claims {claimed} XP: {_CREDIT_WORDS[reason]}")
+
+
+def check_credit(*, claimed: int, credited: int) -> None:
+    """Whether a GM may credit ``credited`` of the ``claimed`` experience a character brings: none,
+    some or all of it. Raises ``CreditRefused``. A claim below zero is a claim of nothing."""
+    _int("check_credit", claimed=claimed, credited=credited)
+    if credited < 0:
+        raise CreditRefused(CreditRefusal.BELOW_ZERO, claimed)
+    if credited > max(claimed, 0):
+        raise CreditRefused(CreditRefusal.MORE_THAN_CLAIMED, claimed)
+
+
+def credit_on_add(*, is_gm: bool, claimed: int, credited: int | None) -> int | None:
+    """What adding a character credits, or None: a GM must decide first (``InstanceAdded``).
+
+    The campaign's ledger is what its GM awarded. A build's own number is what its player says it
+    earned elsewhere, so it enters the ledger only as a GM's decision, made as the character joins
+    (Peter, 2026-12-26). A GM adding a character states the amount (``credited``) and it is done; a
+    player states none and waits. A character that claims nothing joins at once with nothing.
+    Afterwards only the ledger counts: a newer file's higher number is never read.
+
+    Rejected: letting the character in with no experience while the claim waits (it would play, and
+    fight, as something its GM had not agreed to)."""
+    if not isinstance(is_gm, bool):
+        raise ValueError(f"credit_on_add: is_gm {is_gm!r} is not a bool")  # noqa: TRY004
+    _int("credit_on_add", claimed=claimed)
+    if credited is not None:
+        _int("credit_on_add", credited=credited)
+        if claimed > 0 and not is_gm:
+            raise CreditRefused(CreditRefusal.NOT_THE_PLAYERS, claimed)
+        check_credit(claimed=claimed, credited=credited)
+        return credited
+    if claimed <= 0:
+        return 0
+    if is_gm:
+        raise CreditRefused(CreditRefusal.NOT_STATED, claimed)
+    return None

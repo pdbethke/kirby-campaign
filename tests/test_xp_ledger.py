@@ -10,11 +10,15 @@ import pytest
 from kirby_campaign import RosterStatus
 from kirby_campaign.campaign_log import XpAwarded, from_wire, to_wire
 from kirby_campaign.xp_ledger import (
+    CreditRefusal,
+    CreditRefused,
     XpBelowSpent,
     XpBelowZero,
     XpKind,
     bulk_targets,
     check_award,
+    check_credit,
+    credit_on_add,
     kind_of,
 )
 
@@ -154,3 +158,52 @@ def test_a_clawback_on_an_under_water_ledger_still_refuses_naming_both_numbers()
     with pytest.raises(XpBelowSpent) as caught:
         check_award(amount=-1, awarded=10, forfeited=8, published_cost=10)
     assert (caught.value.would_have, caught.value.spent) == (1, 10)
+
+
+# ---- the experience a character brings (Peter, 2026-12-26: "its an import-stage approval by the gm")
+
+def test_a_players_add_that_claims_experience_waits_for_the_gm():
+    assert credit_on_add(is_gm=False, claimed=25, credited=None) is None
+
+
+@pytest.mark.parametrize("is_gm", [True, False])
+@pytest.mark.parametrize("claimed", [0, -5])
+@pytest.mark.parametrize("credited", [None, 0])
+def test_a_character_that_claims_none_joins_with_none(is_gm, claimed, credited):
+    assert credit_on_add(is_gm=is_gm, claimed=claimed, credited=credited) == 0
+
+
+@pytest.mark.parametrize("credited", [0, 10, 25])
+def test_a_gms_add_credits_what_the_gm_states(credited):
+    assert credit_on_add(is_gm=True, claimed=25, credited=credited) == credited
+
+
+@pytest.mark.parametrize("is_gm, claimed, credited, reason", [
+    (True, 25, None, CreditRefusal.NOT_STATED),
+    (True, 25, 26, CreditRefusal.MORE_THAN_CLAIMED),
+    (True, 25, -1, CreditRefusal.BELOW_ZERO),
+    (True, 0, 1, CreditRefusal.MORE_THAN_CLAIMED),
+    (False, 25, 25, CreditRefusal.NOT_THE_PLAYERS),
+    (False, 25, 0, CreditRefusal.NOT_THE_PLAYERS),
+])
+def test_a_refused_credit_says_why_and_what_was_claimed(is_gm, claimed, credited, reason):
+    with pytest.raises(CreditRefused) as caught:
+        credit_on_add(is_gm=is_gm, claimed=claimed, credited=credited)
+    assert (caught.value.reason, caught.value.claimed) == (reason, claimed)
+    assert str(claimed) in str(caught.value)
+
+
+def test_check_credit_is_the_gms_decision_on_a_waiting_add():
+    for credited in (0, 7, 25):
+        check_credit(claimed=25, credited=credited)
+    for credited in (-1, 26):
+        with pytest.raises(CreditRefused):
+            check_credit(claimed=25, credited=credited)
+
+
+@pytest.mark.parametrize("kw", [{"is_gm": "yes", "claimed": 1, "credited": None},
+                                {"is_gm": True, "claimed": None, "credited": 0},
+                                {"is_gm": True, "claimed": 1, "credited": True}])
+def test_credit_on_add_refuses_what_it_cannot_read(kw):
+    with pytest.raises(ValueError, match="credit"):
+        credit_on_add(**kw)

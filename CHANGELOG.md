@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.10.0 — unreleased
+
+The experience a character brings from another campaign enters the ledger only as a GM's decision, made as
+the character joins; until then the whole character waits (Peter, 2026-12-26).
+
+### Added
+- `xp_ledger`: `credit_on_add` (what an add credits, or None: a GM must decide first), `check_credit` (none, some or
+  all of the claim), `CreditRefused` and its `CreditRefusal`.
+- `campaign_log`: `InstanceAdmitted` and `InstanceTurnedAway` (a GM's decision on an undecided add), `is_undecided`,
+  `Trigger.GM_DECIDED`.
+
+### Changed (breaking)
+- `InstanceAdded` is format 2: `claimed_xp` and `credited_xp` (None: undecided) replace `baseline_xp`. A stored format 1
+  entry still reads, as `InstanceAddedV1`.
+- An add or an admission that credits experience is `AWARD_XP` as well as `ADD_INSTANCE`, so an AI GM who needs a
+  person to award XP needs one to credit any.
+- `takes_effect` and `PendingEntry` take `undecided`.
+
 ## 0.9.0 — 2026-12-25
 
 Plan 3 (fights) of the kirby-api lift, Tasks 6 and 8: the campaign rules the old fight routes and create door

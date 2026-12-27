@@ -355,17 +355,10 @@ class AiGmActRefused(CampaignEvent):
 
 
 @dataclass(frozen=True)
-class InstanceAdded(CampaignEvent):
-    """A character (``base_id``, a codex id) was admitted to the campaign as ``instance_id``.
-    AT_ONCE: admitting a character changes no rule and no build, so it does not wait for the
-    session; its act is ``ADD_INSTANCE``, so an AI GM's add can still wait for a person.
-
-    ``pin`` is the base version the instance reads in a PINNED campaign (None in a LIVE one), and
-    ``baseline_xp`` the experience that version's build states (CHR §7.5), both read when the add
-    is made: admission sets the pin and carries the experience into the campaign's XP ledger.
-    They are IN the entry so that what a person approves, and what admission does, is the entry
-    alone (as ``ModeSwitched`` carries its pin): the consumer applying it has no codex to ask.
-    ``baseline_xp`` is any int; 0 writes nothing."""
+class InstanceAddedV1(CampaignEvent):
+    """An add as 0.9.0 and before defined it: the build's experience (``baseline_xp``) entered the
+    ledger with the character, whoever added it. NEVER WRITTEN since 0.10.0 (``InstanceAdded``
+    below replaced it); kept so an entry stored under format_version 1 still reads."""
 
     kind: ClassVar[str] = "instance_added"
     format_version: ClassVar[int] = 1
@@ -378,9 +371,92 @@ class InstanceAdded(CampaignEvent):
         require_text("InstanceAdded", instance_id=self.instance_id, base_id=self.base_id)
         if self.pin is not None:
             _positive("InstanceAdded", pin=self.pin)
-        if not isinstance(self.baseline_xp, int) or isinstance(self.baseline_xp, bool):
-            raise ValueError(  # noqa: TRY004
-                f"InstanceAdded: baseline_xp must be an int, got {self.baseline_xp!r}")
+        _whole("InstanceAdded", baseline_xp=self.baseline_xp)
+
+
+def _whole(owner: str, **values: object) -> None:
+    for name, v in values.items():
+        if not isinstance(v, int) or isinstance(v, bool):
+            raise ValueError(f"{owner}: {name} must be an int, got {v!r}")  # noqa: TRY004
+
+
+@dataclass(frozen=True)
+class InstanceAdded(CampaignEvent):
+    """A character (``base_id``, a codex id) was brought to the campaign as ``instance_id``.
+    AT_ONCE: admitting a character changes no rule and no build, so it does not wait for the
+    session; its act is ``ADD_INSTANCE``, so an AI GM's add can still wait for a person.
+
+    ``claimed_xp`` is the experience the build states: what its file says it earned elsewhere, a
+    claim and not a fact of this campaign. ``credited_xp`` is what enters the campaign's ledger,
+    0 up to the claim, stated by the GM who added it. **None: no GM has decided yet** (a player's
+    add of a character that claims experience). The entry is then ``is_undecided``: the character
+    is in the campaign only once a GM admits it (``InstanceAdmitted``, which states the credit),
+    and never if a GM turns it away (Peter, 2026-12-26). A character that claims none leaves
+    nothing to decide, so its credit is 0 and never None.
+
+    ``pin`` is the base version the instance reads in a PINNED campaign (None in a LIVE one). Pin
+    and claim are read when the add is made and are IN the entry, so that what a GM decides, and
+    what admission does, is the log alone: the consumer applying it has no codex to ask.
+
+    Format version 2: version 1 credited the build's experience unasked (InstanceAddedV1)."""
+
+    kind: ClassVar[str] = "instance_added"
+    format_version: ClassVar[int] = 2
+    instance_id: str
+    base_id: str
+    pin: int | None
+    claimed_xp: int
+    credited_xp: int | None
+
+    def __post_init__(self) -> None:
+        require_text("InstanceAdded", instance_id=self.instance_id, base_id=self.base_id)
+        if self.pin is not None:
+            _positive("InstanceAdded", pin=self.pin)
+        _whole("InstanceAdded", claimed_xp=self.claimed_xp)
+        if self.credited_xp is None:
+            if self.claimed_xp <= 0:
+                raise ValueError("InstanceAdded: credited_xp must be 0, not None: the character "
+                                 f"claims {self.claimed_xp} XP, so there is nothing to decide")
+            return
+        _whole("InstanceAdded", credited_xp=self.credited_xp)
+        if not 0 <= self.credited_xp <= max(self.claimed_xp, 0):
+            raise ValueError(f"InstanceAdded: credited_xp must be 0 to the {self.claimed_xp} XP "
+                             f"claimed, got {self.credited_xp}")
+
+
+@dataclass(frozen=True)
+class InstanceAdmitted(CampaignEvent):
+    """A GM let in the character whose add (entry ``entry_sequence``) was undecided, and credited
+    it ``credited_xp`` of the experience it claims (0: none; ``xp_ledger.check_credit`` holds it
+    to the claim, which is the add's). A control kind, like ``ChangeAppliedNow``: its effect is on
+    the entry it names. A GM act, so an AI GM's decision can itself wait for a person."""
+
+    kind: ClassVar[str] = "instance_admitted"
+    format_version: ClassVar[int] = 1
+    entry_sequence: int
+    credited_xp: int
+
+    def __post_init__(self) -> None:
+        _positive("InstanceAdmitted", entry_sequence=self.entry_sequence)
+        _whole("InstanceAdmitted", credited_xp=self.credited_xp)
+        if self.credited_xp < 0:
+            raise ValueError(
+                f"InstanceAdmitted: credited_xp may not be negative, got {self.credited_xp}")
+
+
+@dataclass(frozen=True)
+class InstanceTurnedAway(CampaignEvent):
+    """A GM turned away the character whose add (entry ``entry_sequence``) was undecided: the add
+    never takes effect. A control kind and a GM act, like ``InstanceAdmitted``."""
+
+    kind: ClassVar[str] = "instance_turned_away"
+    format_version: ClassVar[int] = 1
+    entry_sequence: int
+    reason: str
+
+    def __post_init__(self) -> None:
+        _positive("InstanceTurnedAway", entry_sequence=self.entry_sequence)
+        require_text("InstanceTurnedAway", reason=self.reason)
 
 
 @dataclass(frozen=True)
@@ -746,7 +822,10 @@ _FOLLOWS_SETTING: dict[type[CampaignEvent], bool] = {
     ChangeAppliedNow: False,
     AiGmActApproved: False,
     AiGmActRefused: False,
+    InstanceAddedV1: False,
     InstanceAdded: False,
+    InstanceAdmitted: False,
+    InstanceTurnedAway: False,
     TeamAdded: False,
     ChangeWithdrawn: False,
     CampaignRenamed: False,
@@ -778,7 +857,10 @@ _ACTS: dict[type[CampaignEvent], frozenset[GmAct]] = {
     ChangeAppliedNow: frozenset({GmAct.APPLY_NOW}),
     AiGmActApproved: frozenset(),
     AiGmActRefused: frozenset(),
+    InstanceAddedV1: frozenset({GmAct.ADD_INSTANCE}),
     InstanceAdded: frozenset({GmAct.ADD_INSTANCE}),
+    InstanceAdmitted: frozenset({GmAct.ADD_INSTANCE}),
+    InstanceTurnedAway: frozenset({GmAct.ADD_INSTANCE}),
     TeamAdded: frozenset({GmAct.ADD_TEAM}),
     ChangeWithdrawn: frozenset(),
     CampaignRenamed: frozenset({GmAct.RENAME_CAMPAIGN}),
@@ -839,14 +921,23 @@ def when_it_applies(event: CampaignEvent, setting: AppliesAt) -> Timing:
 
 def acts_of(event: CampaignEvent) -> frozenset[GmAct]:
     """The GM acts this event records; empty when it is not a GM act. A regression adds the
-    acts of its XP choice (``_REGRESSION_ACTS``)."""
+    acts of its XP choice (``_REGRESSION_ACTS``); an add or an admission that credits experience is
+    an ``AWARD_XP`` too, so an AI GM who may not award XP on its own may not credit any either."""
     try:
         acts = _ACTS[type(event)]
     except KeyError:
         raise ValueError(f"acts_of: {type(event).__name__} has no acts entry") from None
     if isinstance(event, VersionRegressed):
         acts = acts | _REGRESSION_ACTS[event.xp]
+    if isinstance(event, InstanceAdded | InstanceAdmitted) and event.credited_xp:
+        acts = acts | {GmAct.AWARD_XP}
     return acts
+
+
+def is_undecided(event: CampaignEvent) -> bool:
+    """Whether the event leaves its GM a decision: an add whose credit is None (``InstanceAdded``).
+    Nothing but the decision makes such an entry take effect (``takes_effect``)."""
+    return isinstance(event, InstanceAdded) and event.credited_xp is None
 
 
 @dataclass(frozen=True)
@@ -898,6 +989,7 @@ class Trigger(Enum):
     SESSION_STARTED = "session_started"  # the GM started a session
     APPLY_NOW = "apply_now"              # the GM applied this one queued change now
     PERSON_APPROVED = "person_approved"  # a person approved the AI GM's act it records
+    GM_DECIDED = "gm_decided"            # a GM decided what the entry left undecided
 
 
 #: (trigger, timing) -> takes effect, once no person's approval is outstanding. A person's
@@ -918,6 +1010,9 @@ _TAKES_EFFECT: dict[tuple[Trigger, Timing], bool] = {
     (Trigger.PERSON_APPROVED, Timing.AT_ONCE): True,
     (Trigger.PERSON_APPROVED, Timing.IMMEDIATELY): True,
     (Trigger.PERSON_APPROVED, Timing.NEXT_SESSION): False,
+    (Trigger.GM_DECIDED, Timing.AT_ONCE): True,
+    (Trigger.GM_DECIDED, Timing.IMMEDIATELY): True,
+    (Trigger.GM_DECIDED, Timing.NEXT_SESSION): False,
 }
 
 
@@ -930,14 +1025,16 @@ def _check_effect_table(table: dict[tuple[Trigger, Timing], bool]) -> None:
 _check_effect_table(_TAKES_EFFECT)
 
 
-def takes_effect(timing: Timing, *, needs_person: bool, approved: bool,
+def takes_effect(timing: Timing, *, needs_person: bool, approved: bool, undecided: bool,
                  trigger: Trigger) -> bool:
     """Whether a not-yet-applied entry takes effect on ``trigger``.
 
     ``needs_person``: the entry records an AI GM's act a person must approve (``needs_person``
-    above); ``approved``: a person has approved it. While a needed approval is outstanding
-    nothing makes it take effect; otherwise the table decides. ``approved`` without
-    ``needs_person``, or ``PERSON_APPROVED`` without ``approved``, is a contradiction and raises.
+    above); ``approved``: a person has approved it; ``undecided``: it leaves its GM a decision
+    (``is_undecided``) that has not taken effect. While a needed approval or decision is
+    outstanding nothing makes it take effect; otherwise the table decides. ``approved`` without
+    ``needs_person``, ``PERSON_APPROVED`` without ``approved``, or ``GM_DECIDED`` while
+    ``undecided``, is a contradiction and raises.
     """
     if not isinstance(timing, Timing):
         raise ValueError(f"takes_effect: timing {timing!r} is not a Timing")  # noqa: TRY004
@@ -947,7 +1044,11 @@ def takes_effect(timing: Timing, *, needs_person: bool, approved: bool,
         raise ValueError("takes_effect: approved, but the entry needs no person")
     if trigger is Trigger.PERSON_APPROVED and not approved:
         raise ValueError("takes_effect: trigger PERSON_APPROVED, but approved is False")
-    if needs_person and not approved:
+    if not isinstance(undecided, bool):
+        raise ValueError(f"takes_effect: undecided {undecided!r} is not a bool")  # noqa: TRY004
+    if trigger is Trigger.GM_DECIDED and undecided:
+        raise ValueError("takes_effect: trigger GM_DECIDED, but the entry is undecided")
+    if undecided or (needs_person and not approved):
         return False
     return _TAKES_EFFECT[(trigger, timing)]
 

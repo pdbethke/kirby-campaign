@@ -30,6 +30,9 @@ from kirby_campaign.campaign_log import (
     GearListSet,
     GmAct,
     InstanceAdded,
+    InstanceAddedV1,
+    InstanceAdmitted,
+    InstanceTurnedAway,
     MemberAdded,
     MemberRemoved,
     ModeSwitched,
@@ -91,8 +94,12 @@ SAMPLES = [
     ChangeAppliedNow(7),
     AiGmActApproved(7),
     AiGmActRefused(7, "needs the table"),
-    InstanceAdded("inst-2", "codex-9", None, 12),
-    InstanceAdded("inst-3", "codex-9", 2, 0),
+    InstanceAddedV1("inst-2", "codex-9", None, 12),
+    InstanceAdded("inst-2", "codex-9", None, 12, None),
+    InstanceAdded("inst-3", "codex-9", 2, 12, 5),
+    InstanceAdded("inst-4", "codex-9", 2, 0, 0),
+    InstanceAdmitted(7, 5),
+    InstanceTurnedAway(7, "not this one"),
     TeamAdded("team-inst-1", "team-def-4"),
     ChangeWithdrawn(7, "changed my mind"),
     CampaignRenamed("The Long Night"),
@@ -127,6 +134,8 @@ TABLE = {  # kind -> (NEXT_SESSION setting, IMMEDIATELY setting)
     "ai_gm_act_approved": (Timing.AT_ONCE, Timing.AT_ONCE),
     "ai_gm_act_refused": (Timing.AT_ONCE, Timing.AT_ONCE),
     "instance_added": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "instance_admitted": (Timing.AT_ONCE, Timing.AT_ONCE),
+    "instance_turned_away": (Timing.AT_ONCE, Timing.AT_ONCE),
     "team_added": (Timing.AT_ONCE, Timing.AT_ONCE),
     "change_withdrawn": (Timing.AT_ONCE, Timing.AT_ONCE),
     "campaign_renamed": (Timing.AT_ONCE, Timing.AT_ONCE),
@@ -329,6 +338,9 @@ EXPECTED = {
     (cl.Trigger.PERSON_APPROVED, Timing.AT_ONCE): True,
     (cl.Trigger.PERSON_APPROVED, Timing.IMMEDIATELY): True,
     (cl.Trigger.PERSON_APPROVED, Timing.NEXT_SESSION): False,
+    (cl.Trigger.GM_DECIDED, Timing.AT_ONCE): True,
+    (cl.Trigger.GM_DECIDED, Timing.IMMEDIATELY): True,
+    (cl.Trigger.GM_DECIDED, Timing.NEXT_SESSION): False,
 }
 
 
@@ -339,26 +351,26 @@ EXPECTED = {
 def test_takes_effect_every_combination(trigger, timing, needs, approved):
     if trigger is cl.Trigger.PERSON_APPROVED and not approved:
         with pytest.raises(ValueError, match="PERSON_APPROVED"):
-            cl.takes_effect(timing, needs_person=needs, approved=approved, trigger=trigger)
+            cl.takes_effect(timing, needs_person=needs, approved=approved, undecided=False, trigger=trigger)
         return
     gate_open = not needs or approved
-    assert cl.takes_effect(timing, needs_person=needs, approved=approved, trigger=trigger) is (
+    assert cl.takes_effect(timing, needs_person=needs, approved=approved, undecided=False, trigger=trigger) is (
         gate_open and EXPECTED[(trigger, timing)])
 
 
 @pytest.mark.parametrize("trigger", list(cl.Trigger), ids=[t.value for t in cl.Trigger])
 def test_approved_without_needing_a_person_is_refused(trigger):
     with pytest.raises(ValueError, match="needs no person"):
-        cl.takes_effect(Timing.AT_ONCE, needs_person=False, approved=True, trigger=trigger)
+        cl.takes_effect(Timing.AT_ONCE, needs_person=False, approved=True, undecided=False, trigger=trigger)
 
 
 def test_takes_effect_refuses_what_is_not_its_vocabulary():
     with pytest.raises(ValueError, match="Timing"):
         cl.takes_effect("at_once", needs_person=False, approved=False,  # type: ignore[arg-type]
-                        trigger=cl.Trigger.APPENDED)
+                        undecided=False, trigger=cl.Trigger.APPENDED)
     with pytest.raises(ValueError, match="Trigger"):
         cl.takes_effect(Timing.AT_ONCE, needs_person=False, approved=False,
-                        trigger="appended")  # type: ignore[arg-type]
+                        undecided=False, trigger="appended")  # type: ignore[arg-type]
 
 
 def test_the_effect_table_covers_every_trigger_and_timing():
@@ -467,7 +479,7 @@ def test_every_registered_kind_is_covered_including_the_new_ones():
 
 
 def test_adding_an_instance_is_the_add_instance_act_and_withdrawing_is_no_act():
-    assert acts_of(InstanceAdded("i", "b", None, 0)) == {GmAct.ADD_INSTANCE}
+    assert acts_of(InstanceAdded("i", "b", None, 0, 0)) == {GmAct.ADD_INSTANCE}
     assert acts_of(ChangeWithdrawn(1, "r")) == frozenset()
 
 
@@ -494,17 +506,17 @@ def test_team_added_refuses_blank_ids(make):
 @pytest.mark.parametrize("kind,expected", [(AuthorKind.AI_GM, True), (AuthorKind.PERSON, False),
                                            (AuthorKind.SYSTEM, False)])
 def test_an_ai_gms_add_waits_for_a_person_when_the_policy_names_add_instance(kind, expected):
-    acts = acts_of(InstanceAdded("i", "b", None, 0))
+    acts = acts_of(InstanceAdded("i", "b", None, 0, 0))
     assert needs_person(Author("x", kind), acts, frozenset({GmAct.ADD_INSTANCE})) is expected
     assert needs_person(Author("x", kind), acts, frozenset({GmAct.AWARD_XP})) is False
 
 
-@pytest.mark.parametrize("make", [lambda: InstanceAdded("", "b", None, 0),
-                                  lambda: InstanceAdded("i", " ", None, 0),
-                                  lambda: InstanceAdded("i", "b", None, True),
-                                  lambda: InstanceAdded("i", "b", None, None),
-                                  lambda: InstanceAdded("i", "b", 0, 0),
-                                  lambda: InstanceAdded("i", "b", True, 0),
+@pytest.mark.parametrize("make", [lambda: InstanceAdded("", "b", None, 0, 0),
+                                  lambda: InstanceAdded("i", " ", None, 0, 0),
+                                  lambda: InstanceAdded("i", "b", None, True, 0),
+                                  lambda: InstanceAdded("i", "b", None, None, 0),
+                                  lambda: InstanceAdded("i", "b", 0, 0, 0),
+                                  lambda: InstanceAdded("i", "b", True, 0, 0),
                                   lambda: ChangeWithdrawn(0, "r"), lambda: ChangeWithdrawn(1, "")])
 def test_the_new_events_refuse_blank_or_nonpositive_fields(make):
     with pytest.raises(ValueError):
@@ -845,3 +857,62 @@ def test_proxy_setting_disabled_has_no_seat():
 def test_proxy_setting_refuses_a_non_bool():
     with pytest.raises(ValueError, match="enabled"):
         ProxySettingSet(1, "s")  # type: ignore[arg-type]
+
+
+# ---- the experience a character brings waits for the GM (Peter, 2026-12-26) --------------------
+
+@pytest.mark.parametrize("claimed, credited", [
+    (12, -1), (12, 13), (12, True), (12, "5"),  # none, some or all of what is claimed
+    (0, 1), (-4, -4), (-4, 1),                  # nothing claimed, nothing to credit
+    (0, None), (-4, None)])                     # and nothing for a GM to decide
+def test_an_add_credits_none_some_or_all_of_the_claim(claimed, credited):
+    with pytest.raises(ValueError, match="credited_xp"):
+        InstanceAdded("i", "b", None, claimed, credited)
+
+
+def test_only_an_add_whose_credit_is_unstated_is_undecided():
+    assert cl.is_undecided(InstanceAdded("i", "b", None, 12, None)) is True
+    for event in (InstanceAdded("i", "b", None, 12, 0), InstanceAdded("i", "b", None, 0, 0),
+                  InstanceAddedV1("i", "b", None, 12), InstanceAdmitted(1, 5),
+                  ChangeWithdrawn(1, "r")):
+        assert cl.is_undecided(event) is False
+
+
+def test_crediting_experience_is_an_award_as_well_as_an_add():
+    """An AI GM that may not award XP on its own may not credit any on its own either."""
+    both = {GmAct.ADD_INSTANCE, GmAct.AWARD_XP}
+    assert acts_of(InstanceAdded("i", "b", None, 12, 5)) == both
+    assert acts_of(InstanceAdded("i", "b", None, 12, 0)) == {GmAct.ADD_INSTANCE}
+    assert acts_of(InstanceAdded("i", "b", None, 12, None)) == {GmAct.ADD_INSTANCE}
+    assert acts_of(InstanceAdmitted(1, 5)) == both
+    assert acts_of(InstanceAdmitted(1, 0)) == {GmAct.ADD_INSTANCE}
+    assert acts_of(InstanceTurnedAway(1, "no")) == {GmAct.ADD_INSTANCE}
+
+
+@pytest.mark.parametrize("make", [lambda: InstanceAdmitted(0, 5), lambda: InstanceAdmitted(1, -1),
+                                  lambda: InstanceAdmitted(1, None),
+                                  lambda: InstanceAdmitted(1, True),
+                                  lambda: InstanceTurnedAway(0, "r"),
+                                  lambda: InstanceTurnedAway(1, " ")])
+def test_a_decision_names_its_entry_and_says_what(make):
+    with pytest.raises(ValueError):
+        make()
+
+
+@pytest.mark.parametrize("trigger", [t for t in cl.Trigger
+                                     if t not in (cl.Trigger.PERSON_APPROVED,
+                                                  cl.Trigger.GM_DECIDED)],
+                         ids=lambda t: t.value)
+@pytest.mark.parametrize("timing", list(Timing), ids=[t.value for t in Timing])
+def test_nothing_but_the_decision_makes_an_undecided_entry_take_effect(trigger, timing):
+    assert cl.takes_effect(timing, needs_person=False, approved=False, undecided=True,
+                           trigger=trigger) is False
+
+
+def test_a_decision_on_an_entry_still_undecided_is_a_contradiction():
+    with pytest.raises(ValueError, match="GM_DECIDED"):
+        cl.takes_effect(Timing.AT_ONCE, needs_person=False, approved=False, undecided=True,
+                        trigger=cl.Trigger.GM_DECIDED)
+    with pytest.raises(ValueError, match="undecided"):
+        cl.takes_effect(Timing.AT_ONCE, needs_person=False, approved=False,
+                        undecided=None, trigger=cl.Trigger.APPENDED)  # type: ignore[arg-type]

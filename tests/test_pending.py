@@ -30,8 +30,8 @@ KINDS = [t.kind for t in cl.EVENT_TYPES]
 NOT_CHANGES = [k for k in KINDS if k not in INSTANCE_CHANGES]
 
 
-def entry(seq, kind, instance_id, waiting=False):
-    return PendingEntry(seq, kind, instance_id, waiting)
+def entry(seq, kind, instance_id, waiting=False, undecided=False):
+    return PendingEntry(seq, kind, instance_id, waiting, undecided)
 
 
 def test_instance_changes_are_the_version_changes_plus_mode_rebase_and_add():
@@ -48,8 +48,9 @@ def test_a_waiting_add_blocks_a_switch_of_the_campaigns_mode():
 
 
 def test_pending_entry_refuses_bad_values():
-    for bad in (lambda: PendingEntry(0, "k", None, False), lambda: PendingEntry(1, "", None, False),
-                lambda: PendingEntry(1, "k", " ", False), lambda: PendingEntry(1, "k", None, 1)):
+    for bad in (lambda: PendingEntry(0, "k", None, False, False), lambda: PendingEntry(1, "", None, False, False),
+                lambda: PendingEntry(1, "k", " ", False, False), lambda: PendingEntry(1, "k", None, 1, False),
+                lambda: PendingEntry(1, "k", None, False, None)):
         with pytest.raises(ValueError):
             bad()
 
@@ -107,6 +108,8 @@ def test_what_unblocks_words():
     assert what_unblocks(entry(1, "rebased", "i", waiting=True)) == \
         "a person approves or refuses it first"
     assert what_unblocks(entry(1, "rebased", "i")) == "apply it now first"
+    assert what_unblocks(entry(1, "instance_added", "i", undecided=True)) == \
+        "a GM admits the character or turns it away first"
 
 
 @pytest.mark.parametrize("is_gm,role,actor,owner,expected", [
