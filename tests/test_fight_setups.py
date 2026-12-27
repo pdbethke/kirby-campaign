@@ -28,8 +28,8 @@ def test_a_setup_that_could_not_be_fought_as_stated_is_refused(change):
         replace(SETUPS[0], **change)
 
 
-EVERY = dict(villains={"CV1": 5, "CV2": 5, "CV3": 5, "OSE": 5}, deciders={"combat-pick"},
-             reviewers={"combat-review"}, narrators={"combat-atmosphere"})
+EVERY = {"villains": {"CV1": 5, "CV2": 5, "CV3": 5, "OSE": 5}, "deciders": {"combat-pick"},
+             "reviewers": {"combat-review"}, "narrators": {"combat-atmosphere"}}
 
 
 def test_every_setup_is_offered_where_everything_it_names_is_available():
