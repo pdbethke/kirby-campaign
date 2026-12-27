@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.0 — unreleased
+## 0.10.0 — 2026-12-26
 
 The experience a character brings from another campaign enters the ledger only as a GM's decision, made as
 the character joins; until then the whole character waits (Peter, 2026-12-26).
