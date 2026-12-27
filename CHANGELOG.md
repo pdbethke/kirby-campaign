@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.0 — unreleased
+## 0.11.0 — 2026-12-27
 
 ### Added
 - `fight_setups`: named setups for a random fight (`SETUPS`: Quick brawl, Long war, First blood), each a
