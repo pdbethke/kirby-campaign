@@ -16,7 +16,7 @@ roll. ``tests/test_independence.py`` is what keeps that true.
 # ``seating.Refusal``, ``matchmaking.pick``, ``matchmaking.by_names``, ``matchmaking.Candidate``,
 # ``matchmaking.Roster``) read only beside their module, and two of them would collide here
 # (``conflicts`` has its own ``Candidate`` protocol; kirby-combat has its own ``Roster``).
-from kirby_campaign import fights, matchmaking, seating
+from kirby_campaign import fight_setups, fights, matchmaking, seating
 from kirby_campaign.acl import (
     LIMITED_FIELDS,
     SHAREABLE,
@@ -616,6 +616,7 @@ __all__ = [
     "kind_of",
     "knowledge_of",
     "match_names",
+    "fight_setups",
     "matchmaking",
     "may_advance",
     "may_approve",

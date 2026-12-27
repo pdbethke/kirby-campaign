@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 — unreleased
+
+### Added
+- `fight_setups`: named setups for a random fight (`SETUPS`: Quick brawl, Long war, First blood), each a
+  `FightSetup` stating every term but the seed and the campaign. Chosen by name, never applied unasked.
+
 ## 0.10.0 — 2026-12-26
 
 The experience a character brings from another campaign enters the ledger only as a GM's decision, made as
