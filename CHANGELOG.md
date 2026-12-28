@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 — unreleased
+
+### Added
+- `seating.character_player` (whose choice a campaign character is: its owner's, or the GM's while they control it) and
+  `seating.may_seat_as_player` (in a story campaign only the GM seats somebody else to a character, or takes an NPC).
+
 ## 0.11.0 — 2026-12-27
 
 ### Added

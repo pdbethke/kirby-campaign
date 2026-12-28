@@ -17,6 +17,7 @@ from __future__ import annotations
 import pytest
 
 from kirby_campaign import seating
+from kirby_campaign.campaign_roles import FightPurpose
 from kirby_campaign.roster import RosterStatus
 from kirby_campaign.seating import (
     Controller,
@@ -232,3 +233,22 @@ def test_an_instance_standing_refuses_a_value_of_the_wrong_kind(over):
 def test_an_instance_standing_states_every_field():
     with pytest.raises(TypeError):
         InstanceStanding(is_active=True)  # type: ignore[call-arg]
+
+
+# --- whose choice a campaign character is, and who may seat somebody to it -------------------------
+
+@pytest.mark.parametrize("is_npc,gm_controlled,owner,expected", [
+    (False, False, "pat", "pat"), (False, True, "pat", "gm"), (True, False, "pat", None),
+    (True, True, "gm", None), (False, False, None, None), (False, True, None, "gm")])
+def test_whose_choice_a_character_is(is_npc, gm_controlled, owner, expected):
+    assert seating.character_player(is_npc=is_npc, gm_controlled=gm_controlled, owner=owner,
+                                    gm="gm") == expected
+
+
+@pytest.mark.parametrize("purpose,seater_is_gm,player,whose,allowed", [
+    (None, False, "pat", "pat", True), (None, False, "pat", "bea", False),
+    (None, False, "pat", None, False), (None, True, "pat", "bea", True),
+    (None, True, "pat", None, True), (FightPurpose.ARENA, False, "pat", None, True)])
+def test_only_the_gm_seats_somebody_else_in_a_story(purpose, seater_is_gm, player, whose, allowed):
+    assert seating.may_seat_as_player(purpose=purpose, seater_is_gm=seater_is_gm, player=player,
+                                      character_player=whose) is allowed

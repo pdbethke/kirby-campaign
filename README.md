@@ -284,6 +284,9 @@ published. The rules the old fight routes held, pure; the campaign service calls
   campaign instance that is not active (`InstanceInactive`) or is retired (`InstanceRetired`) is refused a
   seat (plan 3b). `Seat` (its `instance` is the instance's `InstanceStanding`, or None for a base with no
   instance) and kirby-campaign's own `Controller` (`PLAYER`, `GM`, `MODEL`, `EV`).
+- **`seating.character_player(...)`, `seating.may_seat_as_player(...)` (0.12.0).** Whose choice a campaign character is
+  (its owner's, or the GM's while they control it), and who may seat somebody to it: in a story campaign the GM, or its own
+  player; in a fight campaign anybody.
 - **`fight_setups.SETUPS`** (0.11.0): named setups for a random fight (Quick brawl, Long war, First blood). Each `FightSetup`
   states every term but the seed and the campaign; it is used only when somebody picks it, so it is not a default.
 - **`matchmaking.pick(pool, *, count, rng, bands, fewest, most)` and `matchmaking.by_names(pool, *, names,

@@ -27,6 +27,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from kirby_campaign._checks import require_bool, require_text
+from kirby_campaign.campaign_roles import FightPurpose
 from kirby_campaign.roster import RosterStatus
 
 
@@ -154,6 +155,30 @@ class InstanceRetired(Refusal):
     def __str__(self) -> str:
         return ("a retired campaign instance may not be seated in a fight; bring it back to the "
                 f"roster first: {list(self.combatant_ids)}")
+
+
+def character_player(*, is_npc: bool, gm_controlled: bool, owner: str | None,
+                     gm: str) -> str | None:
+    """Whose choice a campaign character is: its owner's, or the GM's (``gm``) while the GM has
+    taken control of it. None for an NPC, which is nobody's own (the GM seats it as they like), and
+    for a character whose owner is not known here (``owner`` None)."""
+    require_bool("character_player", is_npc=is_npc, gm_controlled=gm_controlled)
+    if is_npc:
+        return None
+    return gm if gm_controlled else owner
+
+
+def may_seat_as_player(*, purpose: FightPurpose | None, seater_is_gm: bool, player: str,
+                       character_player: str | None) -> bool:
+    """May whoever sets up a fight seat ``player`` to answer for a character whose choice is
+    ``character_player``'s (the function of that name)?
+
+    In a story campaign only the GM may hand a character to somebody else, or take an NPC as their
+    own seat; anybody else seats each character to its own player (Peter, 2026-12-28). A fight
+    campaign (``purpose`` stated) has no story: anybody in it may play anything."""
+    require_bool("may_seat_as_player", seater_is_gm=seater_is_gm)
+    require_text("may_seat_as_player", player=player)
+    return purpose is not None or seater_is_gm or player == character_player
 
 
 def check(seats: Sequence[Seat]) -> tuple[Refusal, ...]:
