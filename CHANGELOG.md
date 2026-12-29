@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.12.0 — unreleased
+## 0.12.0 — 2026-12-29
 
 ### Added
 - `seating.character_player` (whose choice a campaign character is: its owner's, or the GM's while they control it) and
